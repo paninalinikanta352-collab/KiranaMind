@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KiranaMind — Voice to Inventory</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 32px 16px 64px;
+    background: #f8fafc;
+    color: #0f172a;
+    line-height: 1.5;
+  }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sub { color: #64748b; margin: 0 0 24px; font-size: 14px; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  label { font-weight: 600; font-size: 14px; display: block; margin-bottom: 8px; }
+  input[type=file] { width: 100%; padding: 10px; border: 1px dashed #cbd5e1; border-radius: 8px; background: #f8fafc; }
+  button {
+    margin-top: 12px;
+    width: 100%;
+    padding: 12px 20px;
+    background: #0d6e6e;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #status { margin-top: 10px; font-size: 13px; color: #64748b; min-height: 18px; }
+  .panel { display: none; }
+  .panel.show { display: block; }
+  .panel h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin: 0 0 8px; }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 14px;
+    border-radius: 8px;
+    overflow: auto;
+    font-size: 13px;
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .items { display: grid; gap: 8px; margin-top: 4px; }
+  .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+  .item.in { background: #ecfdf5; border: 1px solid #a7f3d0; }
+  .item.out { background: #fef2f2; border: 1px solid #fecaca; }
+  .item .name { font-weight: 600; text-transform: capitalize; }
+  .item .qty { font-variant-numeric: tabular-nums; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+  .badge.in { background: #059669; color: #fff; }
+  .badge.out { background: #dc2626; color: #fff; }
+</style>
+</head>
+<body>
+
+<h1>KiranaMind</h1>
+<p class="sub">Speak your stock, not your register.</p>
+
+<div class="card">
+  <label for="audio">Upload a Hindi / Hinglish voice note</label>
+  <input type="file" id="audio" accept="audio/*">
+  <button id="btn">Process voice note</button>
+  <div id="status"></div>
+</div>
+
+<div class="card panel" id="transcriptPanel">
+  <h3>Transcript</h3>
+  <pre id="transcript">-</pre>
+</div>
+
+<div class="card panel" id="inventoryPanel">
+  <h3>Inventory update</h3>
+  <div class="items" id="items"></div>
+  <pre id="parsed" style="margin-top:12px">-</pre>
+</div>
+
+<script>
+const API = "http://localhost:8000";
+const btn = document.getElementById("btn");
+const fileInput = document.getElementById("audio");
+const statusEl = document.getElementById("status");
+const transcriptEl = document.getElementById("transcript");
+const parsedEl = document.getElementById("parsed");
+const itemsEl = document.getElementById("items");
+const transcriptPanel = document.getElementById("transcriptPanel");
+const inventoryPanel = document.getElementById("inventoryPanel");
+
+function renderItems(parsed) {
+  itemsEl.innerHTML = "";
+  const inItems = parsed.stock_in || [];
+  const outItems = parsed.sold || [];
+
+  inItems.forEach(it => {
+    const div = document.createElement("div");
+    div.className = "item in";
+    div.innerHTML = `<span class="name">${it.item}</span>
+      <span><span class="badge in">IN</span> <span class="qty">${it.qty} ${it.unit || ""}</span></span>`;
+    itemsEl.appendChild(div);
+  });
+
+  outItems.forEach(it => {
+    const div = document.createElement("div");
+    div.className = "item out";
+    div.innerHTML = `<span class="name">${it.item}</span>
+      <span><span class="badge out">SOLD</span> <span class="qty">${it.qty} ${it.unit || ""}</span></span>`;
+    itemsEl.appendChild(div);
+  });
+
+  if (!inItems.length && !outItems.length) {
+    itemsEl.innerHTML = '<div class="item">No items detected in this note.</div>';
+  }
+}
+
+btn.addEventListener("click", async () => {
+  const file = fileInput.files[0];
+  if (!file) {
+    statusEl.textContent = "Pehle ek voice file select karo.";
+    return;
+  }
+
+  btn.disabled = true;
+  statusEl.textContent = "Processing... (Whisper + Gemini)";
+
+  const fd = new FormData();
+  fd.append("file", file);
+
+  try {
+    const res = await fetch(API + "/api/process", { method: "POST", body: fd });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error("HTTP " + res.status + " — " + err.slice(0, 120));
+    }
+    const data = await res.json();
+
+    transcriptEl.textContent = data.transcript || "(empty)";
+    parsedEl.textContent = JSON.stringify(data.parsed || {}, null, 2);
+    renderItems(data.parsed || {});
+
+    transcriptPanel.classList.add("show");
+    inventoryPanel.classList.add("show");
+    statusEl.textContent = "Done. Inventory updated.";
+  } catch (err) {
+    statusEl.textContent = "Error: " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+
+</body>
+</html>
