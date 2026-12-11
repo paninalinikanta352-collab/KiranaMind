@@ -2,7 +2,7 @@
 
 Flow: audio file -> Whisper (Groq) -> transcript -> Gemini -> inventory JSON.
 
-Run: uvicorn app:app --reload
+Run: python -m uvicorn app:app --reload
 Docs: http://localhost:8000/docs
 """
 

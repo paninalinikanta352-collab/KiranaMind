@@ -37,15 +37,24 @@ voice note (.wav/.mp3/.webm)
 
 Swagger UI: `http://localhost:8000/docs`
 
+## Project layout
+
+```
+KiranaMind/
+├── backend/          FastAPI app (Whisper + Gemini)
+└── frontend/         dashboard (HTML/CSS/JS)
+```
+
 ## Run locally
 
 ```bash
+cd backend
 pip install -r requirements.txt
 cp .env.example .env      # add your Groq + Gemini keys
 uvicorn app:app --reload
 ```
 
-Open `static/index.html` in a browser (or serve it), pick a voice note, press Process.
+Open `frontend/index.html` in a browser, pick a voice note, press Process.
 
 ## Environment
 
