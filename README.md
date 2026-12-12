@@ -30,7 +30,7 @@ voice note (.wav/.mp3/.webm)
 
 | Method | Path | Input | Output |
 |--------|------|-------|--------|
-| GET | `/api/health` | — | `{"status","keys"}` |
+| GET | `/api/health` | — | `{"status","ready"}` |
 | POST | `/api/transcribe` | audio file | `{"transcript"}` |
 | POST | `/api/parse` | form field `text` | inventory JSON |
 | POST | `/api/process` | audio file | `{"transcript","parsed"}` |
@@ -65,6 +65,8 @@ GROQ_API_KEY=...
 GEMINI_API_KEY=...
 GROQ_TRANSCRIBE_MODEL=whisper-large-v3
 GEMINI_MODEL=gemini-3.5-flash
+ALLOWED_ORIGINS=*          # set to your deployed frontend origin
+RATE_LIMIT_PER_MIN=12      # POST /api/* per client per minute
 ```
 
 ## Stack
