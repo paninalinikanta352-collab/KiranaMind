@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f8f5" />
+    <meta name="description" content="Turn a kirana store voice note into a clear stock update." />
+    <meta name="api-base-url" content="http://localhost:8000" />
+    <!-- Keep third-party origins explicit; 'unsafe-inline' is here only for the
+         theme bootstrap below. Move it to a file to drop the keyword. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' http://127.0.0.1:8000 http://localhost:8000; base-uri 'none'; object-src 'none'; form-action 'none'" />
+    <title>KiranaMind — Stock updates, just say them</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5/base/properties.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5/theme/light.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5/theme/dark.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5/components/card.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5/components/button.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5/components/badge.css" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="theme-dark.css" />
+    <script>
+      // Set the theme before first paint so the shell never flashes white.
+      (function () {
+        var stored = null;
+        try { stored = localStorage.getItem("kirana-theme"); } catch (error) { /* storage blocked */ }
+        var theme = stored === "dark" || stored === "light"
+          ? stored
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="KiranaMind workspace">
+        <a class="brand" href="#main" data-view-target="dashboard" aria-label="KiranaMind home"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span><span class="brand-name">Kirana<span>Mind</span></span></a>
+        <div class="store-block">
+          <button class="store-switcher" id="store-switcher" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="store-menu">
+            <span class="store-avatar" id="store-avatar" aria-hidden="true">K</span>
+            <span class="store-copy"><strong id="store-name">Your store</strong><small id="store-detail">Saved in this browser</small></span>
+            <span class="chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div class="store-menu" id="store-menu" role="menu" hidden>
+            <button type="button" role="menuitem" id="store-edit">Edit shop details</button>
+            <button type="button" role="menuitem" id="store-export">Export backup</button>
+          </div>
+        </div>
+        <p class="nav-label">WORKSPACE</p>
+        <nav class="side-nav" aria-label="Main navigation">
+          <button class="main-nav-link active" type="button" data-view-target="dashboard" aria-current="page"><span class="side-icon" aria-hidden="true">▦</span>Overview</button>
+          <button class="main-nav-link" type="button" data-view-target="inventory"><span class="side-icon" aria-hidden="true">▤</span>Inventory</button>
+          <button class="main-nav-link" type="button" data-view-target="history"><span class="side-icon" aria-hidden="true">◷</span>Activity</button>
+        </nav>
+        <div class="sidebar-bottom"><p class="sidebar-storage"><span></span> Saved in browser</p></div>
+      </aside>
+
+      <div class="app-main">
+        <header class="app-topbar"><div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="breadcrumb-page">Overview</strong></div><div class="topbar-right"><label class="lang-picker" title="Language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><select id="language-select" aria-label="Language"></select></label><button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" aria-label="Switch to dark theme"><span class="theme-toggle-icon" aria-hidden="true">◐</span><span class="theme-toggle-label">Dark</span></button><span class="today-pill"><span class="live-dot"></span><time id="today-date">Today</time></span><span class="connection" id="connection" aria-live="polite"><span class="connection-dot" aria-hidden="true"></span><span id="connection-label">Checking backend</span></span></div></header>
+
+        <main class="page" id="main">
+      <section class="app-view dashboard-view" id="dashboard-view" aria-labelledby="dashboard-title">
+        <div class="dashboard-heading">
+        <div><p class="eyebrow"><span class="eyebrow-mark"></span> YOUR STORE AT A GLANCE</p><h1 id="dashboard-title">Your stock notebook.</h1></div>
+        </div>
+        <div class="summary-grid" aria-label="Today's store activity">
+          <article class="summary-card hero">
+            <span class="summary-label">TODAY'S UPDATES</span>
+            <strong id="stat-today">0</strong>
+            <span class="summary-detail" id="stat-today-detail">—</span>
+            <span class="summary-note" id="stat-today-note"></span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">THIS WEEK</span>
+            <strong id="stat-week">0</strong>
+            <span class="summary-detail" id="stat-week-detail">—</span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">TOP MOVER</span>
+            <strong class="summary-name" id="stat-top">—</strong>
+            <span class="summary-detail" id="stat-top-detail">—</span>
+          </article>
+          <article class="summary-card attention">
+            <span class="summary-label">ATTENTION</span>
+            <strong id="stat-review">0</strong>
+            <span class="summary-detail" id="stat-review-detail">—</span>
+          </article>
+        </div>
+        <div class="dashboard-panels">
+          <section class="dashboard-panel quick-panel" aria-labelledby="quick-update-title">
+            <div><h2 id="quick-update-title">Update stock with your voice</h2></div>
+            <div class="dashboard-recording">
+              <button class="record-button dashboard-record-button" id="dashboard-record-button" type="button" aria-pressed="false" aria-describedby="dashboard-record-hint">
+                <span class="record-mic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3.5 0h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="record-mic-dot"></span></span>
+                <span class="record-text"><span id="dashboard-record-label">Record a voice note</span><span class="record-sublabel" id="dashboard-record-sublabel">Tap to start — tap again to stop</span></span>
+              </button>
+              <p class="record-hint" id="dashboard-record-hint">“5 kilos of rice arrived, 2 biscuit packets sold.”</p>
+              <div class="recording-status dashboard-recording-status" id="dashboard-recording-status" role="status" aria-live="polite" hidden><span class="recording-dot"></span><span>Recording — speak now</span><time id="dashboard-recording-time">00:00</time><button id="dashboard-cancel-recording" type="button">Discard</button></div>
+              <p class="dashboard-record-message" id="dashboard-record-message" role="status" aria-live="polite"></p>
+              <button class="text-action dashboard-upload-link" type="button" data-view-target="update">Upload an audio file <span aria-hidden="true">→</span></button>
+            </div>
+          </section>
+          <section class="dashboard-panel review-panel" aria-labelledby="review-title"><div class="panel-title-row"><div><h2 id="review-title">Needs review</h2></div><span class="review-count" id="review-count">0</span></div><div id="dashboard-review"></div><div class="review-empty" id="review-empty">Unidentified items appear here.</div></section>
+        </div>
+        <section class="dashboard-activity" aria-labelledby="recent-title">
+          <div class="list-heading"><div><h2 id="recent-title">Recent activity</h2></div><button class="text-action" type="button" data-view-target="history">See all activity <span aria-hidden="true">→</span></button></div>
+          <div class="record-list" id="dashboard-recent"></div>
+          <div class="empty-state" id="dashboard-empty"><span class="empty-symbol">＋</span><h3>No saved updates yet</h3><button class="text-action" type="button" data-view-target="update">Create your first update <span aria-hidden="true">→</span></button></div>
+        </section>
+        <p class="storage-note" id="dashboard-storage-note"><span aria-hidden="true">◈</span> Saved in this browser.</p>
+      </section>
+
+      <section class="app-view inventory-view" id="inventory-view" aria-labelledby="inventory-title" hidden>
+        <div class="history-heading"><div><h1 id="inventory-title">Inventory activity</h1></div></div>
+        <div class="inventory-summary" id="inventory-summary"></div>
+        <div class="inventory-table-wrap" id="inventory-table-wrap"><table class="inventory-table"><thead><tr><th>ITEM</th><th>CHANGE</th><th>TYPE</th><th>RECORDED</th></tr></thead><tbody id="inventory-rows"></tbody></table></div>
+        <div class="empty-state" id="inventory-empty"><span class="empty-symbol">▤</span><h3>No inventory movements yet</h3><button class="text-action" type="button" data-view-target="update">Create an update <span aria-hidden="true">→</span></button></div>
+      </section>
+
+      <section class="app-view update-view" id="update-view" aria-label="Create a stock update" hidden>
+      <section class="intro" aria-labelledby="page-title">
+        <h1 id="page-title" tabindex="-1">Stock updates,<br class="desktop-break" /> just say them.</h1>
+      </section>
+
+      <nav class="mode-picker" aria-label="Choose a KiranaMind workflow">
+        <button class="mode-option active" type="button" data-mode="process" aria-pressed="true"><span>01</span> Voice → stock</button>
+        <button class="mode-option" type="button" data-mode="transcribe" aria-pressed="false"><span>02</span> Voice → text</button>
+        <button class="mode-option" type="button" data-mode="parse" aria-pressed="false"><span>03</span> Text → stock</button>
+      </nav>
+
+      <section class="card-grid" aria-label="How to update your stock">
+        <article class="feature-card card card-border bg-base-100 upload-card">
+          <figure class="card-visual voice-visual" aria-hidden="true">
+            <span class="visual-caption">VOICE NOTE</span>
+            <div class="voice-art"><span class="mic-disc"><svg viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-3 0h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><span class="waveform"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+          </figure>
+          <div class="card-content card-body">
+            <span class="step-tag badge badge-outline step-green">START HERE</span>
+            <h2 id="input-title">Add a voice note</h2>
+            <p class="card-description" id="input-description">Record now or choose an audio file.</p>
+            <div id="audio-inputs">
+            <div class="recording-tools">
+              <button class="record-button" id="record-button" type="button" aria-pressed="false" aria-describedby="record-hint">
+                <span class="record-mic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3.5 0h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="record-mic-dot"></span></span>
+                <span class="record-text"><span id="record-label">Record a voice note</span><span class="record-sublabel" id="record-sublabel">Tap to start — tap again to stop</span></span>
+              </button>
+              <p class="record-hint" id="record-hint">e.g. “5 kilos of rice arrived, 2 biscuit packets sold.”</p>
+            </div>
+            <div class="recording-status" id="recording-status" role="status" aria-live="polite" hidden><span class="recording-dot"></span><span>Recording — speak now</span><time id="recording-time">00:00</time><button id="cancel-recording" type="button">Discard</button></div>
+            <p class="or-divider" id="upload-divider" aria-hidden="true"><i></i><span>or choose an audio file instead</span><i></i></p>
+            <label class="dropzone" id="dropzone" for="audio-file" tabindex="-1">
+              <span class="upload-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v3A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <strong>Choose an audio file</strong><span class="drop-description">or drop it here</span><span class="file-constraint">WAV, MP3, WEBM <i>·</i> up to 10 MB</span>
+              <input id="audio-file" type="file" accept="audio/wav,audio/mpeg,audio/webm,audio/mp4,audio/m4a,audio/ogg,.wav,.mp3,.webm,.m4a,.ogg,.mpeg,.mp4" />
+            </label>
+            <div class="file-row" id="selected-file" hidden><span class="audio-symbol" aria-hidden="true">♫</span><span class="file-details"><strong id="file-name"></strong><small id="file-size"></small><audio id="audio-preview" controls preload="metadata"></audio></span><button class="remove-file" id="remove-file" type="button" aria-label="Remove selected audio">Remove</button></div>
+            </div>
+            <div class="parse-input" id="parse-input" hidden><label for="inventory-text">What came in or went out?</label><textarea id="inventory-text" rows="4" placeholder="Example: 5 kilos of rice arrived, 2 packets of biscuits sold."></textarea></div>
+            <button class="process-button btn btn-primary" id="process-button" type="button" disabled><span class="button-label">Process voice note</span><span class="button-arrow" aria-hidden="true">→</span></button>
+            <p class="status-message" id="status-message" role="status" aria-live="polite"></p>
+          </div>
+        </article>
+
+        <article class="feature-card card card-border bg-base-100 info-card">
+          <figure class="card-visual speak-visual">
+            <span class="visual-caption">EXAMPLE</span>
+            <div class="speech-note"><span class="example-label">EXAMPLE</span><p>“5 kilos of rice arrived, 2 biscuit packets sold.”</p><span class="speech-tail" aria-hidden="true"></span></div>
+            <div class="tiny-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </figure>
+          <div class="card-content card-body info-content">
+            <span class="step-tag badge badge-outline step-orange">STEP 01</span>
+            <h2>Speak naturally</h2>
+            <p class="card-description">No item codes or forms — just the product, amount, and whether it came in or went out.</p>
+          </div>
+        </article>
+
+        <article class="feature-card card card-border bg-base-100 info-card">
+          <figure class="card-visual review-visual">
+            <span class="visual-caption">EXAMPLE STOCK CHANGES</span>
+            <div class="mini-stock-list">
+              <div class="mini-stock-row"><span class="mini-product rice-product">R</span><span class="mini-product-name">Rice</span><span class="mini-change added">+ 5 kg</span></div>
+              <div class="mini-stock-row"><span class="mini-product biscuit-product">B</span><span class="mini-product-name">Biscuits</span><span class="mini-change sold">− 2 packets</span></div>
+              <div class="mini-stock-row"><span class="mini-product unknown-product">?</span><span class="mini-product-name">Unclear item</span><span class="mini-change review">Review</span></div>
+            </div>
+          </figure>
+          <div class="card-content card-body info-content">
+            <span class="step-tag badge badge-outline step-blue">STEP 02</span>
+            <h2>Review the update</h2>
+            <p class="card-description">Check the transcript and stock changes before saving.</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="results" id="results" aria-labelledby="results-title" hidden>
+        <div class="results-heading"><div><p class="eyebrow" id="result-eyebrow">VOICE NOTE RESULT</p><h2 id="results-title">Review your update</h2><p class="endpoint-label" id="endpoint-label"></p><span class="provider-chip" id="provider-chip" hidden></span></div><span class="result-status" id="result-status"><span class="result-status-dot" aria-hidden="true"></span><span class="result-status-text" id="result-status-text">Processed</span></span></div>
+        <p class="review-hint" id="review-hint" hidden>Fix any item, quantity, or transcript mistake — nothing is saved until you tap <strong>Confirm &amp; save update</strong>.</p>
+        <div class="result-panels">
+          <article class="result-panel" id="transcript-panel"><div class="panel-heading"><span class="panel-index">A</span><h3>Transcript</h3><span class="panel-edit-tag" id="transcript-edit-tag" hidden>Editable</span></div><p class="transcript-text" id="transcript-result"></p><label class="visually-hidden" for="transcript-edit">Edit transcript</label><textarea class="transcript-edit" id="transcript-edit" rows="5" hidden></textarea></article>
+          <article class="result-panel" id="stock-panel"><div class="panel-heading"><span class="panel-index">B</span><h3>Stock changes</h3><span class="panel-edit-tag" id="stock-edit-tag" hidden>Editable</span></div><div class="parsed-results" id="parsed-result"></div></article>
+        </div>
+        <div class="result-actions" id="result-actions" hidden>
+          <button class="process-button" id="confirm-result" type="button"><span class="button-label">Confirm &amp; save update</span><span class="button-arrow" aria-hidden="true">✓</span></button>
+          <button class="discard-result" id="discard-result" type="button">Discard changes</button>
+        </div>
+        <details class="json-details"><summary>View parsed JSON <span aria-hidden="true">⌄</span></summary><pre id="json-result"></pre></details>
+        <button class="process-another" id="process-another" type="button">Process another voice note <span aria-hidden="true">→</span></button>
+      </section>
+      </section>
+
+      <section class="app-view history-view" id="history-view" aria-labelledby="history-title" hidden>
+        <div class="history-heading"><div><h1 id="history-title">Saved activity</h1></div></div>
+        <div class="history-tools"><label class="search-field"><span class="search-icon" aria-hidden="true">⌕</span><input id="history-search" type="search" placeholder="Search transcript or file name" /></label><select id="history-filter" aria-label="Filter saved activity"><option value="all">All workflows</option><option value="process">Voice → stock</option><option value="transcribe">Voice → text</option><option value="parse">Text → stock</option></select></div>
+        <div class="history-actions"><span id="history-count">0 saved records</span><div><button class="text-action" id="import-backup" type="button">Import backup</button><button class="text-action" id="export-backup" type="button">Export backup <span aria-hidden="true">↓</span></button><input id="backup-file" type="file" accept=".json,application/json" hidden /></div></div>
+        <p class="storage-status" id="storage-status" role="status" aria-live="polite"></p>
+        <div class="record-list history-record-list" id="history-records"></div>
+        <div class="empty-state" id="history-empty"><span class="empty-symbol">▤</span><h3>No matching records</h3><button class="text-action" type="button" data-view-target="update">Create an update <span aria-hidden="true">→</span></button></div>
+        <p class="storage-note"><span aria-hidden="true">◈</span> Saved in this browser.</p>
+      </section>
+
+      <footer class="page-footer"><span>KiranaMind <span class="footer-dot">·</span> Made for everyday shopkeeping</span><span class="footer-partners" id="footer-partners">Speech-to-text: Whisper · Parsing: Gemini</span></footer>
+        </main>
+      </div>
+    </div>
+    <dialog class="shop-setup" id="shop-setup" aria-labelledby="shop-setup-title">
+      <form class="shop-card" id="shop-form" novalidate>
+        <div class="shop-head">
+          <p class="eyebrow"><span class="eyebrow-mark"></span> SET UP YOUR SHOP</p>
+          <h2 id="shop-setup-title">What's your shop called?</h2>
+          <p class="shop-sub">Shows on your dashboard. Saved in this browser only — no account, no server.</p>
+        </div>
+        <label class="shop-field">
+          <span class="shop-field-label">Shop name</span>
+          <input id="shop-name" type="text" maxlength="60" autocomplete="organization" placeholder="Sharma Kirana Store" />
+          <small class="shop-error" id="shop-name-error" hidden>Enter a shop name.</small>
+        </label>
+        <label class="shop-field">
+          <span class="shop-field-label">Mobile number <i>optional</i></span>
+          <input id="shop-mobile" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="98765 43210" />
+          <small class="shop-error" id="shop-mobile-error" hidden>Enter a 10-digit mobile number.</small>
+        </label>
+        <label class="shop-field">
+          <span class="shop-field-label">Backup email <i>optional</i></span>
+          <input id="shop-email" type="email" autocomplete="email" placeholder="you@example.com" />
+          <small class="shop-error" id="shop-email-error" hidden>Enter a valid email address.</small>
+        </label>
+        <div class="shop-actions">
+          <button class="shop-save" id="shop-save" type="submit">Start selling</button>
+          <button class="shop-skip" id="shop-skip" type="button">Later</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="i18n.js"></script>
+    <script src="storage.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

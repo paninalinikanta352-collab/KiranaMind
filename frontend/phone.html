@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>KiranaMind — phone preview</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(circle at 50% 0%, #1d2b24, #0b0f0d 60%);
+    color: #cfe3d6;
+    overflow: hidden;
+  }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    transform-origin: center center;
+  }
+  .phone {
+    position: relative;
+    width: 410px;
+    height: 890px;
+    padding: 10px;
+    border-radius: 52px;
+    background: linear-gradient(160deg, #2c3a33, #141a17);
+    box-shadow:
+      0 0 0 2px #3c4d44,
+      0 0 0 6px #0d1210,
+      0 30px 70px -20px rgba(0, 0, 0, 0.9),
+      0 0 90px -30px rgba(56, 189, 138, 0.45);
+  }
+  .bezel-top {
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .island {
+    width: 104px;
+    height: 20px;
+    border-radius: 12px;
+    background: #0b0f0d;
+    box-shadow: inset 0 0 0 1px #1f2a24;
+  }
+  .screen {
+    width: 100%;
+    height: 844px;
+    border-radius: 40px;
+    overflow: hidden;
+    background: #fff;
+  }
+  iframe {
+    display: block;
+    border: 0;
+    width: 100%;
+    height: 100%;
+    background: #fff;
+  }
+  .label {
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #6f8a7d;
+  }
+</style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="phone">
+      <div class="bezel-top"><div class="island"></div></div>
+      <div class="screen">
+        <iframe src="http://localhost:5500/" title="KiranaMind mobile preview"></iframe>
+      </div>
+    </div>
+    <div class="label">390 × 844 · iPhone class</div>
+  </div>
+  <script>
+    const stage = document.getElementById("stage");
+    function fit() {
+      const boxH = 890 + 24;
+      const scale = Math.min(1, (window.innerHeight - 24) / boxH);
+      stage.style.transform = "scale(" + scale.toFixed(4) + ")";
+    }
+    fit();
+    addEventListener("resize", fit);
+
+    const frame = document.querySelector("iframe");
+    frame.addEventListener("load", () => {
+      try {
+        frame.contentWindow.scrollTo(0, 0);
+        frame.contentDocument.documentElement.scrollTop = 0;
+      } catch (err) { /* cross-origin: served from another host, scroll stays put */ }
+    });
+  </script>
+</body>
+</html>
