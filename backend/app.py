@@ -277,9 +277,8 @@ def gemini_generate(prompt: str) -> str:
 def parse_inventory(text: str) -> tuple[dict, str]:
     """Extract stock_in / sold / unknown from a transcript. Returns (data, parser).
 
-    Gemini is the parser. When its whole model ladder is exhausted (all hot or
-    all retired) Featherless picks up the same prompt, so a Gemini outage still
-    leaves the shopkeeper with a reviewable result instead of an error.
+    Gemini is the only parser. Its ladder already retries every model three times
+    before giving up, so a spent ladder is a real outage, not a routing problem.
     """
     text = text.strip()
     if not text:
@@ -309,16 +308,8 @@ Rules: qty number; item singular lowercase; koi extra text nahi.
 <<<
 {text}
 >>>"""
-    try:
-        reply = gemini_generate(prompt)
-        parser = "gemini"
-    except HTTPException:
-        if not providers.featherless_available():
-            raise
-        print("gemini exhausted - falling back to featherless")
-        reply = providers.featherless_parse(prompt)
-        parser = "featherless"
-    return safe_json(reply), parser
+    reply = gemini_generate(prompt)
+    return safe_json(reply), "gemini"
 
 
 def normalize_inventory(data: dict) -> dict:

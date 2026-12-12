@@ -1,16 +1,14 @@
-"""Partner adapters: Gnani Vachana (ASR) and Featherless (LLM fallback).
+"""Partner adapter: Gnani Vachana (ASR), with Groq Whisper behind it.
 
-Both are optional. Each is used only when its key is present, and every call
-fails *through* to the next provider instead of taking the request down with it.
-That matters on hackathon Wi-Fi: a partner API that is down must never be the
-reason a shopkeeper loses a note.
+Gnani is used only when its key is present. Every call fails *through* to Whisper
+instead of taking the request down with it — a partner API that is down must never
+be the reason a shopkeeper loses a note.
 
 Env:
     GNANI_API_KEY        enables Gnani Vachana speech-to-text
     GNANI_MODEL          default prisma-v3.0
     ASR_PROVIDERS        comma order, default "gnani,groq"
-    FEATHERLESS_API_KEY  enables Featherless as a Gemini fallback
-    FEATHERLESS_MODEL    default Qwen/Qwen2.5-7B-Instruct
+    GROQ_API_KEY         Whisper key (the fallback and the no-Gnani default)
 """
 
 from __future__ import annotations
@@ -24,7 +22,6 @@ from fastapi import HTTPException
 
 GNANI_URL = "https://api.vachana.ai/stt/v3"
 GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-FEATHERLESS_URL = "https://api.featherless.ai/v1/chat/completions"
 
 # Vachana's REST endpoint refuses anything longer than 30 s. Checking first
 # saves a round trip (and a billed request) on a long shop-floor recording.
@@ -71,15 +68,11 @@ def asr_configured() -> bool:
     return any(asr_available(name) for name in asr_order())
 
 
-def featherless_available() -> bool:
-    return bool(_key("FEATHERLESS_API_KEY"))
-
-
 def provider_status() -> dict:
     """What is wired, for the startup log. Never leaves the process."""
     return {
         "asr": [name for name in asr_order() if asr_available(name)],
-        "parser": ["gemini"] + (["featherless"] if featherless_available() else []),
+        "parser": ["gemini"],
     }
 
 
@@ -264,41 +257,3 @@ def transcribe_audio(path: Path, language: str | None = None) -> tuple[str, str]
     raise HTTPException(
         502, "Speech-to-text failed on every provider. " + " | ".join(failures)
     )
-
-
-# ------------------------------------------------------------------ LLM
-
-def featherless_parse(prompt: str) -> str:
-    """OpenAI-compatible chat call, used when the Gemini ladder is exhausted."""
-    key = _key("FEATHERLESS_API_KEY")
-    if not key:
-        raise HTTPException(503, "Featherless key is not configured.")
-
-    try:
-        response = requests.post(
-            FEATHERLESS_URL,
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-            json={
-                "model": _setting("FEATHERLESS_MODEL", "Qwen/Qwen2.5-7B-Instruct"),
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0,
-                "max_tokens": 700,
-            },
-            timeout=60,
-        )
-    except requests.Timeout:
-        raise HTTPException(504, "Featherless timed out.")
-    except requests.RequestException as exc:
-        raise HTTPException(502, f"Featherless unreachable: {type(exc).__name__}")
-
-    if response.status_code != 200:
-        raise HTTPException(
-            502, f"Featherless failed: {response.status_code} {response.text[:200]}"
-        )
-
-    try:
-        return response.json()["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError, ValueError):
-        raise HTTPException(
-            502, f"Featherless returned no message: {response.text[:200]}"
-        )

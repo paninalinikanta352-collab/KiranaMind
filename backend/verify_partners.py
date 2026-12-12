@@ -24,7 +24,6 @@ sys.path.insert(0, str(HERE))
 # Fake keys before importing: providers reads the environment per call.
 os.environ["GNANI_API_KEY"] = "verify-gnani"
 os.environ["GROQ_API_KEY"] = "verify-groq"
-os.environ["FEATHERLESS_API_KEY"] = "verify-featherless"
 os.environ.setdefault("ASR_PROVIDERS", "gnani,groq")
 
 import providers  # noqa: E402
@@ -198,43 +197,15 @@ else:
 os.environ["GNANI_API_KEY"] = "verify-gnani"
 os.environ["GROQ_API_KEY"] = "verify-groq"
 
-# 11. Parser fallback: Gemini spent -> Featherless answers.
+# 11. Health names the wired adapters.
 import app as appmod  # noqa: E402
 
-ORIGINAL_FEATHERLESS_AVAILABLE = providers.featherless_available
-PARSE = {"stock_in": [{"item": "chawal", "qty": 10, "unit": "kg"}], "sold": [], "unknown": []}
-
-
-def gemini_dead(_prompt):
-    raise HTTPException(503, "Gemini is busy right now (tried everything).")
-
-
-appmod.gemini_generate = gemini_dead
-providers.featherless_parse = lambda _prompt: "```json\n" + json.dumps(PARSE) + "\n```"
-data, parser = appmod.parse_inventory("10 kilo chawal aaya")
-assert_unit(
-    "gemini spent -> featherless",
-    parser == "featherless" and data["stock_in"][0]["item"] == "chawal",
-    parser,
-)
-
-# 12. No Featherless key -> the Gemini error surfaces untouched.
-providers.featherless_available = lambda: False
-try:
-    appmod.parse_inventory("10 kilo chawal aaya")
-except HTTPException as exc:
-    assert_unit("gemini spent, no fallback", exc.status_code == 503, f"{exc.status_code}")
-else:
-    raise SystemExit("      should re-raise the Gemini error")
-providers.featherless_available = ORIGINAL_FEATHERLESS_AVAILABLE
-
-# 13. Health names the wired adapters.
 health = appmod.health()
 assert_unit(
     "health names providers",
     health["providers"]["asr"] == ["gnani", "groq"]
-    and health["providers"]["parser"] == ["gemini", "featherless"],
+    and health["providers"]["parser"] == ["gemini"],
     json.dumps(health["providers"]),
 )
 
-print(f"\n{PASSED} checks passed — Gnani, Groq, Gemini and Featherless all wired.")
+print(f"\n{PASSED} checks passed — Gnani first, Groq behind it, Gemini parsing.")
