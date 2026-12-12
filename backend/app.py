@@ -22,12 +22,13 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
+import providers
+
 ROOT = Path(__file__).parent
 load_dotenv(ROOT / ".env")
 
 GROQ_KEY = os.getenv("GROQ_API_KEY", "")
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "")
-GROQ_MODEL = os.getenv("GROQ_TRANSCRIBE_MODEL", "whisper-large-v3")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 
 # Gemini answers 503/429 when a model is hot. Fall through this ladder instead.
@@ -49,10 +50,17 @@ GEMINI_GENERATION_CONFIG = {
     "responseMimeType": "application/json",
 }
 
-if not GROQ_KEY or not GEMINI_KEY:
-    print("WARNING: API keys missing in .env - transcribe/parse will fail")
+if not GROQ_KEY:
+    print("WARNING: GROQ_API_KEY missing in .env - Whisper fallback unavailable")
+
+if not GEMINI_KEY:
+    print("WARNING: GEMINI_API_KEY missing in .env - parse will fail")
+
+if not providers.asr_configured():
+    print("WARNING: no ASR key configured - set GNANI_API_KEY or GROQ_API_KEY")
 
 app = FastAPI(title="KiranaMind", description="Speak your stock, not your register.")
+print(f"providers: {providers.provider_status()}")
 
 # Lock the API to the pages that actually use it. "*" stays the local default;
 # set ALLOWED_ORIGINS=https://your-app.onrender.com (comma separated) on deploy.
@@ -147,53 +155,21 @@ def save_upload(file: UploadFile) -> Path:
     return saved
 
 
-def transcribe_audio(path: Path, language: str | None = None) -> str:
-    """Send audio to Groq Whisper and return the transcript.
+def transcribe_audio(path: Path, language: str | None = None) -> tuple[str, str]:
+    """Speech-to-text through the configured provider chain.
 
-    `language` is a Whisper code; None lets Whisper auto-detect, which is what
-    an English or mixed-language note needs. A wrong forced language turns a
-    clear recording into nonsense, so the caller decides.
+    Gnani Vachana goes first when a key is present: it takes Hindi, English and
+    the other Indic languages natively, and `codemix` keeps English words in
+    Latin script so the parser sees the Hinglish it was built for. Groq Whisper
+    is both the fallback and the default when no Gnani key is set.
+
+    `language` is a Whisper code; None lets the provider auto-detect, which is
+    what an English or mixed-language note needs. A wrong forced language turns
+    a clear recording into nonsense, so the caller decides.
+
+    Returns (transcript, provider name).
     """
-    data = {"model": GROQ_MODEL, "response_format": "verbose_json"}
-    if language:
-        data["language"] = language
-    with open(path, "rb") as audio:
-        try:
-            r = requests.post(
-                "https://api.groq.com/openai/v1/audio/transcriptions",
-                headers={"Authorization": f"Bearer {GROQ_KEY}"},
-                files={"file": (path.name, audio)},
-                data=data,
-                timeout=90,
-            )
-        except requests.Timeout:
-            raise HTTPException(504, "Groq transcription timed out. Retry with a shorter clip.")
-        except requests.RequestException as exc:
-            raise HTTPException(502, f"Groq unreachable: {type(exc).__name__}")
-
-    if r.status_code != 200:
-        raise HTTPException(502, f"Groq failed: {r.status_code} {r.text[:200]}")
-
-    payload = r.json()
-    segments = payload.get("segments")
-    if isinstance(segments, list) and segments:
-        # Whisper invents lines ("you", "Thank you.") over room noise. Its own
-        # confidence scores mark those segments; drop them before the parser
-        # sees a sentence that was never spoken.
-        kept = [
-            seg.get("text", "").strip()
-            for seg in segments
-            if float(seg.get("no_speech_prob", 0) or 0) <= SILENCE_NO_SPEECH_PROB
-            and float(seg.get("avg_logprob", 0) or 0) >= SILENCE_AVG_LOGPROB
-        ]
-        return " ".join(part for part in kept if part).strip()
-
-    return str(payload.get("text", "")).strip()
-
-
-# Whisper's own confidence gates for "this segment is noise, not speech".
-SILENCE_NO_SPEECH_PROB = 0.6
-SILENCE_AVG_LOGPROB = -1.0
+    return providers.transcribe_audio(path, language)
 
 
 # Codes Groq's Whisper build accepts. Odia ("or") is a UI language but is NOT
@@ -298,8 +274,13 @@ def gemini_generate(prompt: str) -> str:
     )
 
 
-def parse_inventory(text: str) -> dict:
-    """Extract stock_in / sold / unknown from a transcript using Gemini."""
+def parse_inventory(text: str) -> tuple[dict, str]:
+    """Extract stock_in / sold / unknown from a transcript. Returns (data, parser).
+
+    Gemini is the parser. When its whole model ladder is exhausted (all hot or
+    all retired) Featherless picks up the same prompt, so a Gemini outage still
+    leaves the shopkeeper with a reviewable result instead of an error.
+    """
     text = text.strip()
     if not text:
         raise HTTPException(422, "The note is empty. Type or say what moved in the shop.")
@@ -328,8 +309,16 @@ Rules: qty number; item singular lowercase; koi extra text nahi.
 <<<
 {text}
 >>>"""
-    reply = gemini_generate(prompt)
-    return safe_json(reply)
+    try:
+        reply = gemini_generate(prompt)
+        parser = "gemini"
+    except HTTPException:
+        if not providers.featherless_available():
+            raise
+        print("gemini exhausted - falling back to featherless")
+        reply = providers.featherless_parse(prompt)
+        parser = "featherless"
+    return safe_json(reply), parser
 
 
 def normalize_inventory(data: dict) -> dict:
@@ -369,12 +358,17 @@ def safe_json(reply: str) -> dict:
 @app.get("/api/")
 @app.get("/api/health")
 def health():
-    """Liveness plus whether both upstream keys are configured.
+    """Liveness, upstream readiness, and which partner adapters are wired.
 
-    Only a single ready flag is exposed; naming which key is missing would
-    hand an attacker a free recon line.
+    Provider names only — never a key, never whether a key is *valid*. The names
+    are public in the README, and both the footer and a judge's curl read them
+    from here.
     """
-    return {"status": "live", "ready": bool(GROQ_KEY and GEMINI_KEY)}
+    return {
+        "status": "live",
+        "ready": bool(GEMINI_KEY and providers.asr_configured()),
+        "providers": providers.provider_status(),
+    }
 
 
 @app.post("/api/transcribe")
@@ -383,18 +377,19 @@ def transcribe(file: UploadFile = File(...), lang: str | None = Form(None)):
     language = resolve_language(lang)
     saved = save_upload(file)
     try:
-        text = transcribe_audio(saved, language)
+        text, asr = transcribe_audio(saved, language)
     finally:
         saved.unlink(missing_ok=True)
     if not text:
         raise HTTPException(422, "No speech detected in that recording. Try again closer to the mic.")
-    return {"text": text, "transcript": text}
+    return {"text": text, "transcript": text, "asr": asr}
 
 
 @app.post("/api/parse")
 def parse(text: str = Form(..., description="Transcript text to parse")):
     """Transcript text -> inventory JSON."""
-    return parse_inventory(text)
+    inventory, parser = parse_inventory(text)
+    return {**inventory, "parser": parser}
 
 
 @app.post("/api/process")
@@ -403,13 +398,13 @@ def process(file: UploadFile = File(...), lang: str | None = Form(None)):
     language = resolve_language(lang)
     saved = save_upload(file)
     try:
-        text = transcribe_audio(saved, language)
+        text, asr = transcribe_audio(saved, language)
         if not text:
             raise HTTPException(
                 422, "No speech detected in that recording. Try again closer to the mic."
             )
-        inventory = parse_inventory(text)
+        inventory, parser = parse_inventory(text)
     finally:
         saved.unlink(missing_ok=True)
 
-    return {"transcript": text, "parsed": inventory}
+    return {"transcript": text, "parsed": inventory, "asr": asr, "parser": parser}
