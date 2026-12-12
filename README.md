@@ -86,7 +86,9 @@ deleted the moment it has been transcribed.
 ```
 KiranaMind/
 ├── backend/
-│   ├── app.py              FastAPI app — one file, the whole pipeline
+│   ├── app.py              FastAPI app — routes, parser, Gemini ladder
+│   ├── providers.py        Gnani Vachana + Groq ASR chain
+│   ├── verify_partners.py  offline proof of the provider chain, no keys needed
 │   ├── requirements.txt    pinned to the tested versions
 │   ├── .env.example        copy to .env and add your keys
 │   └── uploads/            transient; every file is unlinked after use
@@ -98,6 +100,8 @@ KiranaMind/
 │   ├── styles.css          layout, summary strip, shop profile, dark mode
 │   ├── serve.ps1           zero-dependency local static server on :5500
 │   └── phone.html          phone-frame preview of the dashboard
+├── PARTNERS.md             sponsor tracks: what is wired, where, how to verify
+├── video/                  demo video and its build script
 └── README.md
 ```
 
@@ -135,12 +139,58 @@ file or the browser will block every request.
 
 ### 3. API keys
 
-| key | where | free tier |
-|---|---|---|
-| `GROQ_API_KEY` | <https://console.groq.com/keys> | Whisper large-v3 transcription |
-| `GEMINI_API_KEY` | <https://aistudio.google.com/apikey> | Gemini 3.5-flash parsing |
+| key | where | required | what it does |
+|---|---|---|---|
+| `GEMINI_API_KEY` | <https://aistudio.google.com/apikey> | yes | Gemini parsing |
+| `GNANI_API_KEY` | <https://docs.gnani.ai> | no | Gnani Vachana ASR, first in the chain |
+| `GROQ_API_KEY` | <https://console.groq.com/keys> | no | Whisper large-v3, the fallback ASR |
 
-Keys are read server-side only. Never put one in a frontend file.
+Keys are read server-side only. Never put one in a frontend file. At least one ASR key
+must be present; `/api/health` reports `ready: false` when neither is.
+
+Signup path and the credits story for the Gnani key: [`PARTNERS.md`](PARTNERS.md#get-the-key-two-minutes).
+`python backend/verify_partners.py` proves the chain without needing any key at all.
+
+### 4. Partner wiring
+
+The Gnani adapter is optional and lives in `backend/providers.py`. A key enables it; the
+adapter failing moves the request to Whisper instead of failing it.
+
+```
+audio ─┬─> Gnani Vachana (prisma-v3.0, codemix)   ~ Indic-native, Odia via indic-auto
+       └─> Groq Whisper (large-v3)                ~ default, 30 s+ clips, silence gate
+                │
+text ───────────┴─> Gemini (model ladder, 3 retries each)
+```
+
+- **Order** is `ASR_PROVIDERS` (`gnani,groq` by default). Remove a name to skip it.
+- **Gnani** takes clips up to 30 s; anything longer is routed to Whisper without a wasted call.
+  It speaks `hi`, `en`, `bn`, `gu`, `kn`, `ml`, `mr`, `pa`, `ta`, `te`; every other code —
+  including Odia — goes out as `language_code=indic-auto` and Prisma identifies the language.
+  `format=codemix` keeps English words in Latin script, which is what the parser wants.
+- **Fallback is per provider, not per request.** A 429, a dead key, a 30 s overrun or an empty
+  transcript all move on to the next provider with the same bytes.
+- **Which provider answered is in the response** — `{"text": …, "asr": "gnani"}` on
+  `/api/transcribe`, `{"asr": …, "parser": …}` on `/api/process`, `{"parser": …}` on `/api/parse`.
+- **Nothing is stubbed.** With no Gnani key the app behaves exactly as before: Whisper in,
+  Gemini out.
+
+#### Judge's 30 seconds
+
+```powershell
+python backend/verify_partners.py        # 15 checks, network faked, no keys needed
+curl.exe -s http://127.0.0.1:8000/api/health
+```
+
+```json
+{"status":"live","ready":true,
+ "providers":{"asr":["gnani","groq"],"parser":["gemini"]}}
+```
+
+Every result in the UI also carries a chip with the provider that answered that request
+(`Speech · Gnani Vachana   ·   Parse · Gemini`), and the footer prints what the backend has
+wired. Full track-by-track map, with file references and the honest limits:
+[`PARTNERS.md`](PARTNERS.md).
 
 ## API reference
 
@@ -148,11 +198,11 @@ Keys are read server-side only. Never put one in a frontend file.
 |---|---|---|---|
 | `GET` | `/api/health` | — | `{"status": "live", "ready": true}` |
 | `GET` | `/api/` | — | same as health |
-| `POST` | `/api/transcribe` | multipart `file`, optional `lang` | `{"text": "…", "transcript": "…"}` |
-| `POST` | `/api/parse` | form `text` (≤ 4000 chars) | `{"stock_in": [...], "sold": [...], "unknown": [...]}` |
-| `POST` | `/api/process` | multipart `file`, optional `lang` | `{"transcript": "…", "parsed": { ... }}` |
+| `POST` | `/api/transcribe` | multipart `file`, optional `lang` | `{"text": "…", "transcript": "…", "asr": "gnani"}` |
+| `POST` | `/api/parse` | form `text` (≤ 4000 chars) | `{"stock_in": [...], "sold": [...], "unknown": [...], "parser": "gemini"}` |
+| `POST` | `/api/process` | multipart `file`, optional `lang` | `{"transcript": "…", "parsed": { ... }, "asr": "…", "parser": "…"}` |
 
-`lang` is a Whisper code (`en`, `hi`, …). Omit it and Whisper auto-detects. `/api/process`
+`lang` is a UI/ASR code (`en`, `hi`, `or`, …). Omit it and the provider auto-detects. `/api/process`
 and `/api/transcribe` answer `422` when the clip holds no speech — Whisper's own
 `no_speech_prob` and `avg_logprob` scores filter hallucinated lines before they reach Gemini.
 
@@ -196,8 +246,11 @@ Accepted audio: `.wav .mp3 .webm .m4a .ogg .mpeg .mp4`, 10 MB maximum.
 
 | variable | default | meaning |
 |---|---|---|
-| `GROQ_API_KEY` | — | required |
-| `GEMINI_API_KEY` | — | required |
+| `GEMINI_API_KEY` | — | required — parser |
+| `GNANI_API_KEY` | — | optional — Vachana ASR, first in chain |
+| `GNANI_MODEL` | `prisma-v3.0` | Vachana model |
+| `ASR_PROVIDERS` | `gnani,groq` | ASR order; unconfigured names are skipped |
+| `GROQ_API_KEY` | — | Whisper key — one ASR key required |
 | `GROQ_TRANSCRIBE_MODEL` | `whisper-large-v3` | STT model |
 | `GEMINI_MODEL` | `gemini-3.5-flash` | primary parser |
 | `GEMINI_FALLBACK_MODELS` | `gemini-3.6-flash,gemini-3.5-flash,gemini-flash-latest` | ladder |
@@ -228,11 +281,12 @@ Accepted audio: `.wav .mp3 .webm .m4a .ogg .mpeg .mp4`, 10 MB maximum.
 
 Said plainly, because a judge will find them anyway:
 
-- **Language now rides the request.** `/api/transcribe` and `/api/process` take an optional
-  `lang` form field (`en`, `hi`, …). Odia is a UI language but is not in Whisper's vocabulary,
-  so `or` degrades to auto-detect instead of failing; an unknown code answers `400`. Transcripts
-  still go to Gemini with a Hindi/Hinglish prompt — the parser understands English and romanised
-  Hindi, but an Odia-script transcript is the weakest link.
+- **Odia is the weakest link — and only until a Gnani key is set.** `/api/transcribe` and
+  `/api/process` take an optional `lang` form field (`en`, `hi`, …). Odia is a UI language but is
+  not in Whisper's vocabulary, so on the Whisper path `or` degrades to auto-detect instead of
+  failing; an unknown code answers `400`. With `GNANI_API_KEY` present, Odia rides
+  `language_code=indic-auto` on Vachana, which does transcribe it. The parser prompt is still
+  Hindi/Hinglish — an Odia-script transcript is the remaining weak point.
 - **No server database.** The ledger is per-browser IndexedDB, with JSON export/import for
   continuity. Multi-device needs Postgres plus accounts.
 - **No automated test suite.** What exists is a probe harness run against the live stack for
