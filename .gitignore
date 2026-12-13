@@ -226,3 +226,6 @@ __marimo__/
 .env
 uploads/
 
+# demo video pipeline output (renders, captures, narration clips)
+video/
+
