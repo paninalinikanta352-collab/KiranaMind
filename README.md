@@ -104,7 +104,6 @@ KiranaMind/
 ├── docs/                   screenshots a judge can check without a terminal
 ├── render.yaml             one-click Render blueprint for the API
 ├── PARTNERS.md             sponsor tracks: what is wired, where, how to verify
-├── video/                  demo script, caption file, build pipeline
 └── README.md
 ```
 
