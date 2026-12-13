@@ -61,7 +61,7 @@ delete rows. Nothing is stored until **Confirm & save update**. Discard throws i
 
 ```
 ┌──────────────────────────────┐         ┌─────────────────────────────────────┐
-│  KiranaMind-frontend/        │  HTTPS  │  backend/                           │
+│  frontend/                   │  HTTPS  │  backend/                           │
 │  static HTML/CSS/JS          │ ──────► │  FastAPI + Uvicorn                  │
 │  · review-before-save        │         │  · upload validation (10 MB, 1 MB   │
 │  · IndexedDB ledger          │ ◄────── │    chunks, uuid names, unlink)      │
@@ -92,7 +92,7 @@ KiranaMind/
 │   ├── requirements.txt    pinned to the tested versions
 │   ├── .env.example        copy to .env and add your keys
 │   └── uploads/            transient; every file is unlinked after use
-├── KiranaMind-frontend/
+├── frontend/
 │   ├── index.html          shell, dashboard, review panel, setup dialog
 │   ├── app.js              state machine, recorder, review flow, dashboard
 │   ├── storage.js          IndexedDB wrapper (list / save / import / remove)
@@ -100,8 +100,11 @@ KiranaMind/
 │   ├── styles.css          layout, summary strip, shop profile, dark mode
 │   ├── serve.ps1           zero-dependency local static server on :5500
 │   └── phone.html          phone-frame preview of the dashboard
+├── brand/                  app icon, favicon, cover art + the generator script
+├── docs/                   screenshots a judge can check without a terminal
+├── render.yaml             one-click Render blueprint for the API
 ├── PARTNERS.md             sponsor tracks: what is wired, where, how to verify
-├── video/                  demo video and its build script
+├── video/                  demo script, caption file, build pipeline
 └── README.md
 ```
 
@@ -125,7 +128,7 @@ uvicorn app:app --reload --port 8000
 ### 2. Frontend
 
 ```powershell
-cd KiranaMind-frontend
+cd frontend
 powershell -NoProfile -ExecutionPolicy Bypass -File .\serve.ps1
 ```
 
@@ -142,7 +145,7 @@ file or the browser will block every request.
 | key | where | required | what it does |
 |---|---|---|---|
 | `GEMINI_API_KEY` | <https://aistudio.google.com/apikey> | yes | Gemini parsing |
-| `GNANI_API_KEY` | <https://docs.gnani.ai> | no | Gnani Vachana ASR, first in the chain |
+| `GNANI_API_KEY` | <https://docs.gnani.ai> | no — but the sponsor track | Gnani Vachana ASR, first in the chain |
 | `GROQ_API_KEY` | <https://console.groq.com/keys> | no | Whisper large-v3, the fallback ASR |
 
 Keys are read server-side only. Never put one in a frontend file. At least one ASR key
@@ -261,6 +264,11 @@ Accepted audio: `.wav .mp3 .webm .m4a .ogg .mpeg .mp4`, 10 MB maximum.
 
 ## Deployment notes
 
+- **Live API: <https://kiranamind.onrender.com>** — `/docs` for Swagger, `/api/health` for the
+  provider chain. Free plan sleeps after 15 minutes idle; the first request after that takes
+  about a minute.
+- The frontend deploys as a static site: root directory `frontend`, no build step, publish `.`.
+  `render.yaml` at the repo root carries the API service; the static block is commented in it.
 - **Render / Railway** both run the backend as-is: start command `uvicorn app:app --host 0.0.0.0 --port $PORT`.
 - Set `ALLOWED_ORIGINS` to the deployed frontend origin — leaving `*` lets any site spend your quota.
 - The frontend is static; host it anywhere, but update **both** the `api-base-url` meta tag and

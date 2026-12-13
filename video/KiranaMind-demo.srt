@@ -1,0 +1,119 @@
+1
+00:00:00,450 --> 00:00:01,992
+This is KiranaMind.
+
+2
+00:00:01,992 --> 00:00:06,538
+A shopkeeper speaks, and the stock ledger writes itself.
+
+3
+00:00:06,538 --> 00:00:09,461
+No typing, no register, no scanning.
+
+4
+00:00:10,561 --> 00:00:13,556
+Here is the shop at a glance:
+
+5
+00:00:13,556 --> 00:00:17,481
+today's updates, this week's movement,
+
+6
+00:00:17,581 --> 00:00:20,555
+the busiest item, and the notes that need a human eye.
+
+7
+00:00:20,555 --> 00:00:22,592
+Every number came from a spoken note.
+
+8
+00:00:23,692 --> 00:00:26,290
+Nothing is saved automatically.
+
+9
+00:00:26,290 --> 00:00:29,809
+The parsed stock appears as editable rows.
+
+10
+00:00:29,809 --> 00:00:34,334
+Fix a name, a quantity, or a unit. Add a missing item.
+
+11
+00:00:34,334 --> 00:00:37,183
+You confirm only when it is right.
+
+12
+00:00:38,283 --> 00:00:41,883
+Inventory lists every movement as a ledger.
+
+13
+00:00:41,883 --> 00:00:46,152
+Green is stock in. Red is sold. Amber needs a look.
+
+14
+00:00:46,152 --> 00:00:50,254
+No starting stock is invented, so no number lies.
+
+15
+00:00:51,354 --> 00:00:53,706
+Activity keeps the full record.
+
+16
+00:00:53,706 --> 00:00:56,817
+Search by transcript, filter by workflow.
+
+17
+00:00:56,817 --> 00:01:00,080
+Open a note, fix it in place, or delete it.
+
+18
+00:01:00,080 --> 00:01:04,405
+Export the ledger to JSON and import it on another phone.
+
+19
+00:01:05,505 --> 00:01:09,179
+First run asks one question: your shop name.
+
+20
+00:01:09,179 --> 00:01:11,266
+It stays in this browser.
+
+21
+00:01:11,266 --> 00:01:14,356
+No signup, no OTP, no server account.
+
+22
+00:01:15,456 --> 00:01:19,354
+The interface speaks Odia and Hindi, and keeps your work.
+
+23
+00:01:19,354 --> 00:01:22,227
+Voice input follows the language you pick.
+
+24
+00:01:23,327 --> 00:01:27,135
+Light or dark, phone or desktop.
+
+25
+00:01:27,135 --> 00:01:31,538
+Same layout, same data, no app store.
+
+26
+00:01:32,638 --> 00:01:36,920
+KiranaMind fits any counter still running on a notebook:
+
+27
+00:01:36,920 --> 00:01:41,202
+kirana stores, pharmacies, hardware shops, distributors.
+
+28
+00:01:41,202 --> 00:01:44,948
+FastAPI and Whisper behind, Gemini in the middle,
+
+29
+00:01:44,948 --> 00:01:47,166
+a reviewable ledger in front.
+
+30
+00:01:47,166 --> 00:01:49,689
+Speak once. The books stay clean.

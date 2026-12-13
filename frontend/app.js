@@ -867,7 +867,7 @@ function scrollResultsIntoView() {
 }
 
 const ASR_LABELS = { gnani: "Gnani Vachana", groq: "Whisper (Groq)" };
-const PARSER_LABELS = { gemini: "Gemini", featherless: "Featherless" };
+const PARSER_LABELS = { gemini: "Gemini" };
 
 // Which partner answered this request. The backend names it in `asr` / `parser`,
 // so the chip is evidence, not decoration.

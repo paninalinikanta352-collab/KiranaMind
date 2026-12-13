@@ -1,0 +1,42 @@
+# Render blueprint — one click deploys the API, the static site comes second.
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: kiranamind-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.6"
+      # Set these in the Render dashboard; sync:false keeps them out of the repo.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GNANI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      # Fill with the static site origin once step 2 exists, e.g.
+      # https://kiranamind-web.onrender.com
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: RATE_LIMIT_PER_MIN
+        value: "12"
+
+  # Static site. Uncomment after KiranaMind-frontend/ is in the repo.
+  # - type: web
+  #   name: kiranamind-web
+  #   runtime: static
+  #   plan: free
+  #   rootDir: KiranaMind-frontend
+  #   buildCommand: ""
+  #   staticPublishPath: .
+  #   routes:
+  #     - type: rewrite
+  #       source: /*
+  #       destination: /index.html
