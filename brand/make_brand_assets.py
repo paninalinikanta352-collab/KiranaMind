@@ -108,23 +108,15 @@ def make_icon(path: Path, size: int = 1024) -> None:
     s = size * scale
     tile_radius = int(s * 0.224)
 
-    canvas = gradient((s, s), GREEN_DEEP, GREEN_MID).convert("RGBA")
-    glow_rgb, glow_mask = radial((s, s), (0.5, 0.42), s * 0.55, (74, 170, 112), 150, s * 0.09)
+    canvas = gradient((s, s), (7, 21, 13), (17, 52, 33)).convert("RGBA")
+    glow_rgb, glow_mask = radial((s, s), (0.5, 0.46), s * 0.48, (56, 146, 92), 130, s * 0.10)
     canvas = Image.composite(glow_rgb, canvas.convert("RGB"), glow_mask).convert("RGBA")
 
-    # Pale squares behind the paper — the app's brand-mark motif.
-    for cx, cy, angle, alpha, side in (
-        (0.315, 0.305, -16, 120, 0.100),
-        (0.255, 0.375, -16, 70, 0.082),
-    ):
-        sq = rounded((int(s * side), int(s * side)), int(s * side * 0.26), (*GREEN_PALE, alpha))
-        paste_rotated(canvas, sq, (cx * s, cy * s), angle)
-
-    paper = receipt((int(s * 0.38), int(s * 0.50)), lines=4)
+    paper = receipt((int(s * 0.42), int(s * 0.54)), lines=4)
     paste_rotated(canvas, paper, (0.475 * s, 0.525 * s), -5)
 
     # Speech bubble, cream dots.
-    bw, bh = int(s * 0.245), int(s * 0.175)
+    bw, bh = int(s * 0.265), int(s * 0.190)
     bubble = Image.new("RGBA", (bw, bh + int(bh * 0.22)), (0, 0, 0, 0))
     bdraw = ImageDraw.Draw(bubble)
     bdraw.rounded_rectangle([0, 0, bw - 1, bh], int(s * 0.086), fill=(*GREEN_BRIGHT, 255))
@@ -222,7 +214,7 @@ def make_cover(path: Path, width: int, height: int) -> None:
               font=font(FONT_SEMI, int(w * 0.0165)), fill=(207, 232, 214))
 
     # Copy block.
-    draw.text((margin, int(h * 0.30)), "HACKODISHA 2026  ·  APPLIED AI",
+    draw.text((margin, int(h * 0.30)), "HACKODISHA 2026",
               font=font(FONT_SEMI, int(w * 0.0145)), fill=(127, 215, 161))
     draw.text((margin, int(h * 0.355)), "KiranaMind",
               font=font(FONT_BOLD, int(w * 0.070)), fill=INK)
