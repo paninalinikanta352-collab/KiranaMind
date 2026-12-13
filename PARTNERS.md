@@ -13,7 +13,7 @@ each one fails *through* to a fallback instead of failing the shopkeeper's note.
 | **Gnani.ai** | Evon `evon-v3.5` | OpenAI-compatible chat completions, JSON mode, 20+ languages incl. Odia | the inventory parser: one transcript in, `stock_in / sold / unknown` out | `backend/providers.py` → `evon_complete()`, `backend/app.py` → `parse_inventory()` | `"parser": "gnani"` |
 | **Gnani.ai** | Timbre `timbre-v3.0` | text-to-speech, 34 voices, 10 languages, WAV/MP3/OGG | the spoken read-back: the parsed update is said out loud before it is saved | `backend/providers.py` → `timbre_speak()`, `POST /api/speak` | `X-TTS-Provider: gnani`, chip `Voice · Gnani Timbre` |
 | **Groq** | Whisper `whisper-large-v3` | fast multilingual ASR | fallback speech-to-text, and the default when no Gnani key is set; carries the silence gate | `backend/providers.py` → `_groq_transcribe()` | `"asr": "groq"` |
-| **Google** | Gemini `gemini-3.5-flash-lite` | structured extraction | fallback parser, model ladder with 3 retries per model | `backend/app.py` → `gemini_generate()` | `"parser": "gemini"` |
+| **Google** | Gemini `gemini-3.5-flash` | structured extraction | fallback parser, model ladder with 3 retries per model | `backend/app.py` → `gemini_generate()` | `"parser": "gemini"` |
 
 ### The loop, as the shopkeeper experiences it
 

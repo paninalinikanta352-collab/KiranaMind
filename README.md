@@ -144,7 +144,7 @@ and the health payload.
 |---|---|
 | Backend | Python 3.11+ (tested on 3.14), FastAPI 0.141, Uvicorn 0.53, python-multipart, requests, python-dotenv |
 | Speech-to-text | **Gnani Prisma** `prisma-v3.0` (Indic ASR, first in the chain), **Groq Whisper** large-v3 (fallback) |
-| Parsing | **Gnani Evon** `evon-v3.5` (OpenAI-compatible, JSON mode), **Google Gemini** `gemini-3.5-flash-lite` (fallback ladder, 3 retries per model) |
+| Parsing | **Gnani Evon** `evon-v3.5` (OpenAI-compatible, JSON mode), **Google Gemini** `gemini-3.5-flash` (fallback ladder, 3 retries per model) |
 | Speech out | **Gnani Timbre** `timbre-v3.0`, voice `Shivani`, WAV read-back over `POST /api/speak` |
 | Frontend | HTML5, CSS3, vanilla ES2022, IndexedDB, MediaRecorder, en / हिंदी / ଓଡ଼ିଆ |
 | Deploy | Render — API web service (`render.yaml`) and a static site |

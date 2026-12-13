@@ -1,8 +1,15 @@
-# Render blueprint — one click deploys the API, the static site comes second.
+# Render blueprint — one click deploys the API and the static site.
 # Docs: https://render.com/docs/blueprint-spec
+#
+# The names below are the live services:
+#   API     https://kiranamind.onrender.com
+#   Site    https://kiranamind-frontend.onrender.com
+#
+# If a service already exists in the dashboard, Render matches it by name and
+# updates it instead of creating a second one.
 services:
   - type: web
-    name: kiranamind-api
+    name: kiranamind
     runtime: python
     plan: free
     region: singapore
@@ -21,22 +28,23 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
-      # Fill with the static site origin once step 2 exists, e.g.
-      # https://kiranamind-web.onrender.com
+      # The static site origin. Without it CORS falls back to "*" and any page
+      # can spend the keys.
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://kiranamind-frontend.onrender.com
       - key: RATE_LIMIT_PER_MIN
         value: "12"
 
-  # Static site. Uncomment after KiranaMind-frontend/ is in the repo.
-  # - type: web
-  #   name: kiranamind-web
-  #   runtime: static
-  #   plan: free
-  #   rootDir: KiranaMind-frontend
-  #   buildCommand: ""
-  #   staticPublishPath: .
-  #   routes:
-  #     - type: rewrite
-  #       source: /*
-  #       destination: /index.html
+  # Static site: no build step, files are served exactly as committed.
+  # Root directory stays the repo root, publish directory is frontend/.
+  - type: web
+    name: kiranamind-frontend
+    runtime: static
+    plan: free
+    buildCommand: ""
+    staticPublishPath: frontend
+    autoDeploy: true
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
