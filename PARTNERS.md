@@ -88,10 +88,10 @@ curl.exe -s -X POST -F "text=5 kilo rice came in, 2 packet biscuit sold" -F "lan
 
 ## In the product, not just the README
 
-![Result panel showing Speech · Gnani Vachana · Parse · Gnani Evon · Voice · Gnani Timbre](docs/provider-chip-gnani.jpeg)
+![Result panel showing Speech · Gnani Prisma · Parse · Gnani Evon · Voice · Gnani Timbre](docs/provider-chip-gnani.jpeg)
 
 - **Every result carries its provenance.** The review panel prints a chip —
-  `Speech · Gnani Vachana   ·   Parse · Gnani Evon   ·   Voice · Gnani Timbre` — read
+  `Speech · Gnani Prisma   ·   Parse · Gnani Evon   ·   Voice · Gnani Timbre` — read
   from the `asr` / `parser` fields of *that* response and the `X-TTS-Provider` header of
   the read-back. The footer prints the same names from `/api/health`. Both are screenshots
   a judge can take without opening a terminal.

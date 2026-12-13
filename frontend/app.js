@@ -867,7 +867,7 @@ function scrollResultsIntoView() {
   results.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
 }
 
-const ASR_LABELS = { gnani: "Gnani Vachana", groq: "Whisper (Groq)" };
+const ASR_LABELS = { gnani: "Gnani Prisma", groq: "Whisper (Groq)" };
 const PARSER_LABELS = { gnani: "Gnani Evon", gemini: "Gemini" };
 const TTS_LABELS = { gnani: "Gnani Timbre" };
 
