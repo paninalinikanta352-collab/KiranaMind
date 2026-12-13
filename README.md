@@ -100,7 +100,8 @@ KiranaMind/
 │   ├── styles.css          layout, summary strip, shop profile, dark mode
 │   ├── serve.ps1           zero-dependency local static server on :5500
 │   └── phone.html          phone-frame preview of the dashboard
-├── brand/                  app icon, favicon, cover art + the generator script
+├── brand/                  generator for the icon set and cover art (outputs are
+│                           kept out of the repo; one command rebuilds them)
 ├── docs/                   screenshots a judge can check without a terminal
 ├── render.yaml             one-click Render blueprint for the API
 ├── PARTNERS.md             sponsor tracks: what is wired, where, how to verify
