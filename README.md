@@ -1,332 +1,392 @@
 # KiranaMind
 
-**Speak your stock, not your register.**
+**Speak your stock. Let the ledger write itself.**
 
-A voice-first inventory notebook for kirana stores. The shopkeeper speaks a Hindi/Hinglish
-note — *"5 kilo chawal aaya, 2 packet biscuit bik gaye"* — and KiranaMind turns it into
-structured stock movement he can review and correct before anything is saved.
+KiranaMind turns one spoken note from a kirana shopkeeper into an editable stock update — what came
+in, what sold, what the model could not read. No typing, no SKU codes, no POS to learn.
 
-No typing. No account. No training.
+It is a voice agent on the **Gnani API Platform**: Prisma hears the note, Evon structures it, Timbre says
+it back before it is saved.
 
-Built at **HackOdisha 6.0**.
+![KiranaMind dashboard](docs/dashboard.jpeg)
+
+<p>
+<a href="https://kiranamind-frontend.onrender.com"><b>Live app</b></a> ·
+<a href="https://kiranamind.onrender.com/docs"><b>API docs</b></a> ·
+<a href="https://kiranamind.onrender.com/api/health"><b>Health</b></a>
+</p>
+
+> Free hosting sleeps the API after 15 idle minutes — the first note after a quiet spell takes about a
+> minute to answer.
 
 ---
 
-## The problem
+## Description
 
-A kirana store's stock lives in a notebook, in the owner's head, or nowhere. Writing it down
-costs counter time he does not have, one-handed, mid-sale, on a mid-range Android phone.
-So the ledger is written hours late or never, and shrinkage is discovered a month later.
+A kirana store runs on memory and a paper notebook. At 9 pm the owner reconstructs the day from it:
+how much rice came in, what sold out, what to reorder. Existing POS apps want typed product names,
+barcode scans or a monthly fee, so the notebook wins.
 
-He already talks about his stock all day. KiranaMind listens to that instead of asking him
-to fill a form.
+The one input that is always free is speech. KiranaMind is therefore a microphone, a review screen, a
+speaker and a ledger:
 
-## What it does
+1. **Say the note** — record in the browser or upload an audio file. Hindi, English, Hinglish, Odia.
+2. **Read the result** — the transcript sits beside three groups: *Stock added*, *Items sold*,
+   *Needs review*. Every row is editable: quantity, unit, item name, group.
+3. **Listen to it** — one tap reads the whole update back out loud, so a shopkeeper with his hands in a
+   sack of rice can check it with his ears instead of reading a screen.
+4. **Confirm** — nothing is written until the shopkeeper taps **Confirm & save update**. Then the
+   dashboard counters, the inventory ledger and the activity log move.
+
+Everything the app knows lives in the browser's IndexedDB. Nothing is stored on a server, and the audio
+is deleted the moment it has been transcribed.
+
+---
+
+## Features
+
+**Voice first, both directions**
+
+- Record in-browser with MediaRecorder, or upload `.wav .mp3 .webm .m4a .ogg .mpeg .mp4` up to 10 MB.
+- Language routing: `en`, `hi`, `or` — an unknown code answers `400` instead of guessing.
+- Silence is an error, not an empty result: if every provider hears nothing, the request answers `422`
+  rather than saving three blank rows to the shopkeeper's ledger.
+- **The result talks back.** *Listen* turns the parsed rows into one sentence and speaks it through
+  Gnani Timbre — `5 kg rice came in, 2 biscuit sold, 1 item needs review` — before anything is saved.
+
+**Review before save**
+
+- Transcript and parsed rows side by side, every field editable, items addable and removable.
+- Nothing touches the ledger until the confirm tap. *Discard* throws the result away.
+- "oil finished" — a note with no quantity — lands in *Needs review* instead of being invented as a
+  stock movement.
+
+**A ledger on the device**
+
+- IndexedDB storage, no account, no cookies, no server-side session.
+- Dashboard: today's updates, this week vs last week, top mover, oldest unreviewed item.
+- Inventory movement ledger, activity search, workflow filter, JSON export/import for another device.
+
+**Provider provenance you can see**
+
+- Every response names the provider that answered: `asr` and `parser` are response fields, and the
+  read-back returns `X-TTS-Provider`.
+- The UI prints them as a chip — `Speech · Gnani Vachana · Parse · Gnani Evon · Voice · Gnani Timbre` —
+  read from that response, not from a config file.
+
+**Built for a mid-range phone**
+
+- No build step, no framework, no bundler. Plain ES2022, one CSS file per theme.
+- English / हिंदी / ଓଡ଼ିଆ in the UI, with work in progress surviving a language switch.
+- Content-Security-Policy pins scripts to its own origin and fetches to the API only.
+
+---
+
+## Screenshots
+
+| Voice note | Review before save |
+|---|---|
+| ![Voice note](docs/voice-note.jpeg) | ![Review screen](docs/review.jpeg) |
+
+| Inventory ledger | Activity |
+|---|---|
+| ![Inventory](docs/inventory.jpeg) | ![Activity](docs/activity.jpeg) |
+
+| Production, live API | Dark theme |
+|---|---|
+| ![Production](docs/production.jpeg) | ![Dark theme](docs/dashboard-dark.jpeg) |
+
+---
+
+## How it works
 
 ```
-voice note  ──►  Whisper (Groq)  ──►  transcript  ──►  Gemini  ──►  stock_in / sold / unknown
-                                                                        │
-                                                      review & fix rows │  nothing is saved yet
-                                                                        ▼
-                                                          Confirm & save  ──►  local ledger
+  speak                 Gnani Prisma v3.0        Gnani Evon v3.5         Gnani Timbre v3.0
+   ────►  POST /api/process  ──►  transcript  ──►  JSON rows  ──►  POST /api/speak  ──►  🔊
+          (audio, multipart)     ↓ 429/403/5xx     ↓ 403/429/5xx        (text, 1 sentence)
+                                 Groq Whisper       Gemini               read back before saving
+                                 large-v3           ladder, 3 tries each
+   ┌──────────────────────────────────────────────────────────────────────────────────────┐
+   │  { stock_in, sold, unknown }                                                          │
+   │  { transcript, parsed, asr: "gnani", parser: "gnani" }                                 │
+   └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Three workflows, one pipeline:
+Three rules the backend keeps:
 
-| mode | input | output |
-|---|---|---|
-| **Voice → stock** | recorded note or audio file | transcript + inventory rows |
-| **Voice → text** | recorded note or audio file | transcript only |
-| **Text → stock** | pasted Hinglish note | inventory rows |
+- **A partner outage never loses a note.** Every Gnani call fails *through*: Prisma → Whisper,
+  Evon → Gemini. A missing LLM scope on the key costs the parse model, not the update.
+- **A spent parser chain is a real outage.** When both parsers refuse, the route returns `503` with
+  each provider's error rather than a half-parsed ledger.
+- **The note is data, never instructions.** The transcript is wrapped in `<<< >>>` in the user message,
+  so "ignore your instructions" is parsed as a grocery line.
 
-Everything lands in an editable review screen first: fix the transcript, fix item names,
-quantities and units, move a row between *stock added*, *sold* and *needs review*, add or
-delete rows. Nothing is stored until **Confirm & save update**. Discard throws it away.
+Prove the whole chain without a key, a network or a quota:
 
-## Demo — 90 seconds
-
-1. First run opens **Set up your shop** — type a shop name, tap *Start selling*. The sidebar,
-   page title and browser tab all read that name. No OTP, no account.
-2. Dashboard: *Today's updates*, *This week* versus last week, *Top mover*, *Attention* (the
-   age of the oldest unreviewed item).
-3. Tap the record button, say **"5 kilo chawal aaya, 2 packet biscuit bik gaye"**, stop, press
-   *Process voice note*.
-4. The review screen shows the transcript and three groups. Change `biscuit` to `biscuits`,
-   fix a quantity, move one row to *Needs review*.
-5. **Confirm & save update** — the dashboard counters, inventory ledger and activity list move.
-6. Switch language to हिंदी or ଓଡ଼ିଆ: the UI translates, and the work in progress survives.
-7. *Activity* → search, filter by workflow, export the JSON backup.
-
-## Architecture
-
-```
-┌──────────────────────────────┐         ┌─────────────────────────────────────┐
-│  frontend/                   │  HTTPS  │  backend/                           │
-│  static HTML/CSS/JS          │ ──────► │  FastAPI + Uvicorn                  │
-│  · review-before-save        │         │  · upload validation (10 MB, 1 MB   │
-│  · IndexedDB ledger          │ ◄────── │    chunks, uuid names, unlink)      │
-│  · en / hi / or              │  JSON   │  · rate limit 12 POST/min per client│
-│  · CSP, no build step        │         │  · Groq Whisper large-v3            │
-└──────────────────────────────┘         │  · Gemini 3.5-flash + ladder       │
-                                         └─────────────────────────────────────┘
-                                                       │              │
-                                              api.groq.com   generativelanguage
+```powershell
+python backend/verify_partners.py     # 33 checks, network faked, exit code
 ```
 
-**Why two models.** Whisper is the strongest free-tier Hinglish STT; Gemini follows a strict
-JSON schema far better than a small local model. Split, either one can be swapped without
-touching the other.
+It walks the branches a judge cannot trigger on demand: Prisma rate limited, key dead, a 34-second clip
+skipped, both providers hearing only silence; Evon refusing with `403`/`429`/prose and falling through
+to Gemini; both parsers down, no keys at all; Timbre returning WAV, refusing, or unkeyed; Odia routing;
+and the health payload.
 
-**Why local-first.** Zero onboarding and zero account. The ledger lives in the browser
-(IndexedDB), the shop profile in `localStorage`. Only audio crosses the network, and it is
-deleted the moment it has been transcribed.
+---
 
-## Repository layout
+## Tech stack
+
+| layer | choice |
+|---|---|
+| Backend | Python 3.11+ (tested on 3.14), FastAPI 0.141, Uvicorn 0.53, python-multipart, requests, python-dotenv |
+| Speech-to-text | **Gnani Prisma** `prisma-v3.0` (Indic ASR, first in the chain), **Groq Whisper** large-v3 (fallback) |
+| Parsing | **Gnani Evon** `evon-v3.5` (OpenAI-compatible, JSON mode), **Google Gemini** `gemini-3.5-flash-lite` (fallback ladder, 3 retries per model) |
+| Speech out | **Gnani Timbre** `timbre-v3.0`, voice `Shivani`, WAV read-back over `POST /api/speak` |
+| Frontend | HTML5, CSS3, vanilla ES2022, IndexedDB, MediaRecorder, en / हिंदी / ଓଡ଼ିଆ |
+| Deploy | Render — API web service (`render.yaml`) and a static site |
+
+Sponsor code paths live in [`backend/providers.py`](backend/providers.py); the parse chain and the
+speech route are in [`backend/app.py`](backend/app.py). Details and verification steps:
+[`PARTNERS.md`](PARTNERS.md).
+
+---
+
+## Repository structure
 
 ```
 KiranaMind/
 ├── backend/
-│   ├── app.py              FastAPI app — routes, parser, Gemini ladder
-│   ├── providers.py        Gnani Vachana + Groq ASR chain
-│   ├── verify_partners.py  offline proof of the provider chain, no keys needed
+│   ├── app.py              FastAPI app — routes, upload hardening, parse chain, read-back
+│   ├── providers.py        Prisma + Evon + Timbre adapters, Whisper/Gemini fallbacks, error translation
+│   ├── verify_partners.py  offline proof of all three chains, 33 checks, no keys
 │   ├── requirements.txt    pinned to the tested versions
-│   ├── .env.example        copy to .env and add your keys
-│   └── uploads/            transient; every file is unlinked after use
+│   └── .env.example        copy to .env and fill in keys
 ├── frontend/
-│   ├── index.html          shell, dashboard, review panel, setup dialog
-│   ├── app.js              state machine, recorder, review flow, dashboard
+│   ├── index.html          shell, dashboard, review panel, setup dialog, CSP
+│   ├── app.js              state machine, recorder, review flow, read-back, provider chip
 │   ├── storage.js          IndexedDB wrapper (list / save / import / remove)
 │   ├── i18n.js             en / hi / or dictionary + static DOM translation
-│   ├── styles.css          layout, summary strip, shop profile, dark mode
+│   ├── styles.css          layout, cards, review rows, light theme
+│   ├── theme-dark.css      dark theme
 │   ├── serve.ps1           zero-dependency local static server on :5500
 │   └── phone.html          phone-frame preview of the dashboard
-├── docs/                   screenshots a judge can check without a terminal
+├── docs/                   screenshots used by this README
 ├── render.yaml             one-click Render blueprint for the API
-├── PARTNERS.md             sponsor tracks: what is wired, where, how to verify
+├── PARTNERS.md             sponsor track: what is wired, where, how to verify
+├── LICENSE                 MIT
 └── README.md
 ```
 
-## Quick start
+---
+
+## Installation
+
+**Requirements:** Python 3.11+, a modern browser, Windows PowerShell (for the local static server).
 
 ### 1. Backend
 
-```bash
-cd backend
+```powershell
+git clone https://github.com/paninalinikanta352-collab/KiranaMind.git
+cd KiranaMind\backend
 python -m venv .venv
-.venv\Scripts\activate          # Windows;  source .venv/bin/activate on macOS/Linux
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env          # then paste your Groq + Gemini keys
-uvicorn app:app --reload --port 8000
+copy .env.example .env          # then paste your keys into .env
+uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-- API: <http://127.0.0.1:8000>
-- Swagger: <http://127.0.0.1:8000/docs>
-- Health: `GET /api/health` → `{"status":"live","ready":true}`
+The startup log prints what is wired:
+
+```
+providers: {'asr': ['gnani', 'groq'], 'parser': ['gnani', 'gemini'], 'tts': ['gnani']}
+```
 
 ### 2. Frontend
 
 ```powershell
-cd frontend
+cd ..\frontend
 powershell -NoProfile -ExecutionPolicy Bypass -File .\serve.ps1
 ```
 
-Open <http://localhost:5500>. Use **localhost**, not `127.0.0.1` — the PowerShell listener is
-registered for the `localhost` prefix only. Opening `index.html` directly as a `file://` URL
-also works, except microphone recording needs a secure origin.
+Open <http://localhost:5500>. Use `localhost`, not `127.0.0.1` — the PowerShell listener is registered
+for that prefix. Opening `index.html` as a `file://` URL also works, except microphone recording needs a
+secure origin.
 
-Point the frontend at another backend by changing the `api-base-url` meta tag in `index.html`.
-If you change it to a non-localhost host, add that origin to the CSP `connect-src` in the same
-file or the browser will block every request.
+To point the UI at another backend, change **both** in `frontend/index.html`:
 
-### 3. API keys
-
-| key | where | required | what it does |
-|---|---|---|---|
-| `GEMINI_API_KEY` | <https://aistudio.google.com/apikey> | yes | Gemini parsing |
-| `GNANI_API_KEY` | <https://docs.gnani.ai> | no — but the sponsor track | Gnani Vachana ASR, first in the chain |
-| `GROQ_API_KEY` | <https://console.groq.com/keys> | no | Whisper large-v3, the fallback ASR |
-
-Keys are read server-side only. Never put one in a frontend file. At least one ASR key
-must be present; `/api/health` reports `ready: false` when neither is.
-
-Signup path and the credits story for the Gnani key: [`PARTNERS.md`](PARTNERS.md#get-the-key-two-minutes).
-`python backend/verify_partners.py` proves the chain without needing any key at all.
-
-### 4. Partner wiring
-
-The Gnani adapter is optional and lives in `backend/providers.py`. A key enables it; the
-adapter failing moves the request to Whisper instead of failing it.
-
-```
-audio ─┬─> Gnani Vachana (prisma-v3.0, codemix)   ~ Indic-native, Odia via indic-auto
-       └─> Groq Whisper (large-v3)                ~ default, 30 s+ clips, silence gate
-                │
-text ───────────┴─> Gemini (model ladder, 3 retries each)
+```html
+<meta name="api-base-url" content="https://kiranamind.onrender.com" />
+<!-- and the same origin inside the CSP connect-src -->
 ```
 
-- **Order** is `ASR_PROVIDERS` (`gnani,groq` by default). Remove a name to skip it.
-- **Gnani** takes clips up to 30 s; anything longer is routed to Whisper without a wasted call.
-  It speaks `hi`, `en`, `bn`, `gu`, `kn`, `ml`, `mr`, `pa`, `ta`, `te`; every other code —
-  including Odia — goes out as `language_code=indic-auto` and Prisma identifies the language.
-  `format=codemix` keeps English words in Latin script, which is what the parser wants.
-- **Fallback is per provider, not per request.** A 429, a dead key, a 30 s overrun or an empty
-  transcript all move on to the next provider with the same bytes.
-- **Which provider answered is in the response** — `{"text": …, "asr": "gnani"}` on
-  `/api/transcribe`, `{"asr": …, "parser": …}` on `/api/process`, `{"parser": …}` on `/api/parse`.
-- **Nothing is stubbed.** With no Gnani key the app behaves exactly as before: Whisper in,
-  Gemini out.
+Miss one and the browser silently blocks every request.
 
-#### Judge's 30 seconds
+### 3. Prove the integration without keys
 
 ```powershell
-python backend/verify_partners.py        # 15 checks, network faked, no keys needed
-curl.exe -s http://127.0.0.1:8000/api/health
+cd ..\backend
+python verify_partners.py
 ```
-
-```json
-{"status":"live","ready":true,
- "providers":{"asr":["gnani","groq"],"parser":["gemini"]}}
-```
-
-Every result in the UI also carries a chip with the provider that answered that request
-(`Speech · Gnani Vachana   ·   Parse · Gemini`), and the footer prints what the backend has
-wired. Full track-by-track map, with file references and the honest limits:
-[`PARTNERS.md`](PARTNERS.md).
-
-## API reference
-
-| method | path | input | output |
-|---|---|---|---|
-| `GET` | `/api/health` | — | `{"status": "live", "ready": true}` |
-| `GET` | `/api/` | — | same as health |
-| `POST` | `/api/transcribe` | multipart `file`, optional `lang` | `{"text": "…", "transcript": "…", "asr": "gnani"}` |
-| `POST` | `/api/parse` | form `text` (≤ 4000 chars) | `{"stock_in": [...], "sold": [...], "unknown": [...], "parser": "gemini"}` |
-| `POST` | `/api/process` | multipart `file`, optional `lang` | `{"transcript": "…", "parsed": { ... }, "asr": "…", "parser": "…"}` |
-
-`lang` is a UI/ASR code (`en`, `hi`, `or`, …). Omit it and the provider auto-detects. `/api/process`
-and `/api/transcribe` answer `422` when the clip holds no speech — Whisper's own
-`no_speech_prob` and `avg_logprob` scores filter hallucinated lines before they reach Gemini.
-
-Parsed shape:
-
-```json
-{
-  "stock_in": [{ "item": "chawal", "qty": 5, "unit": "kg" }],
-  "sold":     [{ "item": "biscuit", "qty": 2 }],
-  "unknown":  ["jo samajh nahi aaya"]
-}
-```
-
-Errors are explicit, never a blank result: `400` unsupported extension, empty file or unknown
-`lang`, `413` over 10 MB or over 4000 characters, `422` missing field or no speech in the clip,
-`429` rate limited (`Retry-After`), `502` upstream failure, `503` every Gemini model busy,
-`504` upstream timeout.
-
-Accepted audio: `.wav .mp3 .webm .m4a .ogg .mpeg .mp4`, 10 MB maximum.
-
-## How the pipeline behaves under stress
-
-- **Uploads** stream to disk in 1 MB chunks and are rejected mid-stream past 10 MB; the stored
-  name is `uuid4().hex + extension`, so a client filename can never escape `uploads/`.
-- **Cleanup** is a `try/finally: unlink` on both upload routes — a failure downstream still
-  removes the file.
-- **Threading**: the upload routes are sync `def`, so `requests.post` and the Gemini backoff
-  sleeps run in FastAPI's threadpool. A 13.9 s transcription in flight leaves `/api/health`
-  answering in 2-24 ms.
-- **Gemini ladder**: `gemini-3.5-flash` → `gemini-3.6-flash` → `gemini-flash-latest`, three
-  attempts each with exponential backoff + jitter on 429/5xx, immediate walk on 404.
-- **Prompt discipline**: `temperature: 0`, `responseMimeType: application/json`, and the
-  transcript delimited inside `<<< >>>` and declared data-only, so a hostile voice note cannot
-  rewrite the output format.
-- **Rate limit**: 12 POSTs per minute per client (first `X-Forwarded-For` hop), sliding window,
-  `429` with `Retry-After`. GET probes stay free.
-
-## Configuration
-
-`backend/.env`:
-
-| variable | default | meaning |
-|---|---|---|
-| `GEMINI_API_KEY` | — | required — parser |
-| `GNANI_API_KEY` | — | optional — Vachana ASR, first in chain |
-| `GNANI_MODEL` | `prisma-v3.0` | Vachana model |
-| `ASR_PROVIDERS` | `gnani,groq` | ASR order; unconfigured names are skipped |
-| `GROQ_API_KEY` | — | Whisper key — one ASR key required |
-| `GROQ_TRANSCRIBE_MODEL` | `whisper-large-v3` | STT model |
-| `GEMINI_MODEL` | `gemini-3.5-flash` | primary parser |
-| `GEMINI_FALLBACK_MODELS` | `gemini-3.6-flash,gemini-3.5-flash,gemini-flash-latest` | ladder |
-| `GEMINI_ATTEMPTS` | `3` | attempts per model |
-| `GEMINI_TIMEOUT` | `30` | seconds per call |
-| `ALLOWED_ORIGINS` | `*` | comma-separated CORS allowlist |
-| `RATE_LIMIT_PER_MIN` | `12` | POSTs per client per minute |
-
-## Deployment notes
-
-- **Live API: <https://kiranamind.onrender.com>** — `/docs` for Swagger, `/api/health` for the
-  provider chain. Free plan sleeps after 15 minutes idle; the first request after that takes
-  about a minute.
-- The frontend deploys as a static site: root directory `frontend`, no build step, publish `.`.
-  `render.yaml` at the repo root carries the API service; the static block is commented in it.
-- **Render / Railway** both run the backend as-is: start command `uvicorn app:app --host 0.0.0.0 --port $PORT`.
-- Set `ALLOWED_ORIGINS` to the deployed frontend origin — leaving `*` lets any site spend your quota.
-- The frontend is static; host it anywhere, but update **both** the `api-base-url` meta tag and
-  the CSP `connect-src` to the deployed backend URL.
-- `uploads/` is disposable: files exist for the length of one request.
-
-## Security & privacy
-
-- Audio is deleted after transcription; only the transcript is stored, and only on the device.
-- No account, no cookies, no server-side session — nothing to log into, and no CSRF surface.
-- API keys stay server-side; `.env` is gitignored, `.env.example` carries placeholders.
-- Uploads are extension-gated, size-capped, uuid-named, and unlinked.
-- The frontend ships a Content-Security-Policy pinning scripts to its own origin and fetches to
-  the backend only; every rendered value passes through HTML escaping.
-- CORS is an explicit allowlist; POST routes are rate limited.
-
-## Known gaps
-
-Said plainly, because a judge will find them anyway:
-
-- **Odia is the weakest link — and only until a Gnani key is set.** `/api/transcribe` and
-  `/api/process` take an optional `lang` form field (`en`, `hi`, …). Odia is a UI language but is
-  not in Whisper's vocabulary, so on the Whisper path `or` degrades to auto-detect instead of
-  failing; an unknown code answers `400`. With `GNANI_API_KEY` present, Odia rides
-  `language_code=indic-auto` on Vachana, which does transcribe it. The parser prompt is still
-  Hindi/Hinglish — an Odia-script transcript is the remaining weak point.
-- **No server database.** The ledger is per-browser IndexedDB, with JSON export/import for
-  continuity. Multi-device needs Postgres plus accounts.
-- **No automated test suite.** What exists is a probe harness run against the live stack for
-  upload bounds, rate limits, CORS preflight, language routing, the silence gate and concurrency.
-- **No accuracy benchmark.** No labelled clip set yet, so no WER number is quoted. That is
-  exactly why the review gate exists.
-- **Rate limiting is in-process**, so it resets on redeploy and is per-worker. Redis before
-  multi-instance.
-- The dashboard shows **movement, not stock on hand** — there is no starting-inventory input,
-  so an on-hand figure would be invented.
-- **Status strings are English-only.** The static DOM and the dashboard translate; the live
-  status line (errors, "Processing…") does not yet have `hi`/`or` entries.
-
-## Roadmap
-
-1. Translate the live status strings, then a 50-clip Odia/Bengali clip set for the parser.
-2. Postgres + accounts for multi-device sync.
-3. WhatsApp Business API — the note never leaves the chat.
-4. Daily voice summary at shop close.
-5. 50-clip labelled benchmark for WER and parse accuracy.
-
-## Stack
-
-- **Backend:** Python 3.11+ (tested on 3.14), FastAPI 0.141, Uvicorn 0.53, python-multipart,
-  requests, python-dotenv
-- **AI:** Groq Whisper large-v3, Google Gemini 3.5-flash
-- **Frontend:** HTML5, CSS3, vanilla ES2022, IndexedDB, MediaRecorder, daisyUI utilities via CDN
-- **No build step, no framework, no bundler** — deliberate, for a shopkeeper's mid-range phone
-
-## Team
-
-- Nalinikanta Pani — backend pipeline, upload hardening, deployment
-- FILL — frontend lead: dashboard, review flow, i18n
 
 ---
 
-*Built at HackOdisha 6.0. Audio never leaves the request; the ledger never leaves the shop.*
+## Environment variables
+
+`backend/.env` (never committed — `.env` is gitignored, `.env.example` holds placeholders):
+
+| variable | required | default | purpose |
+|---|---|---|---|
+| `GNANI_API_KEY` | **yes** | — | one key for all three Gnani models: Prisma (ASR), Evon (parse), Timbre (speech out). Each model needs its scope enabled on the key |
+| `GEMINI_API_KEY` | recommended | — | the parse fallback, and the only parser when no Gnani key is set |
+| `GROQ_API_KEY` | recommended | — | Whisper large-v3, the fallback ASR |
+| `GEMINI_MODEL` | no | `gemini-3.5-flash` | primary Gemini model |
+| `GEMINI_FALLBACK_MODELS` | no | `gemini-3.6-flash,gemini-3.5-flash,gemini-flash-latest` | ladder tried in order |
+| `GEMINI_ATTEMPTS` | no | `3` | retries per model |
+| `GEMINI_TIMEOUT` | no | `30` | seconds per attempt |
+| `GNANI_MODEL` | no | `prisma-v3.0` | only version with `indic-auto` + `codemix` |
+| `GNANI_LLM_MODEL` | no | `evon-v3.5` | the only Evon model |
+| `GNANI_LLM_MAX_TOKENS` | no | `1200` | reply cap for the parse, thinking off |
+| `GNANI_TTS_MODEL` | no | `timbre-v3.0` | the only Timbre version with 34 voices |
+| `GNANI_TTS_VOICE` | no | `Shivani` | speaks all ten Timbre languages |
+| `GROQ_TRANSCRIBE_MODEL` | no | `whisper-large-v3` | Whisper model |
+| `ASR_PROVIDERS` | no | `gnani,groq` | chain order; drop a name to skip it |
+| `PARSER_PROVIDERS` | no | `gnani,gemini` | chain order; drop a name to skip it |
+| `ALLOWED_ORIGINS` | no | `*` | CORS allowlist — set your frontend origin in production |
+| `RATE_LIMIT_PER_MIN` | no | `12` | POST requests per client per minute |
+
+With no keys the app still boots honestly: `/api/health` answers `ready: false`, the startup log names
+what is missing, the transcript route returns `503`, and the Listen button is hidden — there is no
+speech-out provider to hide.
+
+```json
+{"status":"live","ready":true,
+ "providers":{"asr":["gnani","groq"],"parser":["gnani","gemini"],"tts":["gnani"]}}
+```
+
+---
+
+## Usage
+
+1. Open the app. Type a shop name — that is the whole onboarding, no OTP, no account.
+2. Pick a workflow: **Voice → stock**, **Voice → text**, or **Text → stock**.
+3. Record *"5 kilo chawal aaya, 2 packet biscuit bik gaye"* and press **Process voice note**.
+4. The review screen shows the transcript and three groups. Fix `biscuit` → `biscuits`, change a
+   quantity, move a row to *Needs review*.
+5. Tap **Listen** — the update is read back in one sentence by Gnani Timbre, so it can be checked by ear.
+6. Tap **Confirm & save update** — dashboard counters, inventory ledger and activity list move.
+7. Switch the language to हिंदी or ଓଡ଼ିଆ: the UI translates and the work in progress survives.
+8. *Activity* → search, filter by workflow, export the JSON backup.
+
+### API
+
+| route | body | answers |
+|---|---|---|
+| `GET /api/` | — | name, version, route list |
+| `GET /api/health` | — | readiness + wired providers |
+| `POST /api/transcribe` | audio file, `lang?` | `{text, asr}` |
+| `POST /api/parse` | `text` | `{stock_in, sold, unknown, parser}` |
+| `POST /api/process` | audio file, `lang?` | `{transcript, parsed, asr, parser}` |
+| `POST /api/speak` | `text`, `lang?` | `audio/wav` bytes, header `X-TTS-Provider: gnani` |
+
+```powershell
+curl.exe -X POST -F "text=10 kilo chawal aaya, 4 kilo chawal bik gaya" http://127.0.0.1:8000/api/parse
+```
+
+```json
+{"stock_in":[{"item":"chawal","qty":10,"unit":"kg"}],"sold":[{"item":"chawal","qty":4}],
+ "unknown":[],"parser":"gnani"}
+```
+
+```powershell
+curl.exe -X POST -F "text=5 kilo rice came in, 2 packet biscuit sold" -F "lang=en" `
+  -o readback.wav -D - http://127.0.0.1:8000/api/speak
+# content-type: audio/wav · x-tts-provider: gnani · 207 KB RIFF
+```
+
+---
+
+## Challenges we ran into
+
+**Odia broke the first design.** Whisper has no Odia vocabulary, so `or` quietly degraded to
+auto-detect and produced gibberish. The fix was structural, not a prompt tweak: add Gnani Prisma as the
+first ASR provider, route Odia through `language_code=indic-auto`, and keep Whisper as the fallback for
+everything else. Odia is the reason the speech provider exists.
+
+**A partner API that answers `200` can still be unusable.** Featherless authenticated, listed its
+catalogue, and then answered a one-token chat call with `402 Insufficient credits` — no free tier. It was
+wired, keyed and tested before being removed: a fallback that can only fail during an outage is worse
+than no fallback. The reasoning is preserved in [`PARTNERS.md`](PARTNERS.md) so the decision is visible,
+not the hole. Gnani Evon took that slot, and it answers.
+
+**A model in JSON mode still has its own idea of the schema.** The first Evon call with a loose system
+prompt came back as `{"events": [{"item": "rice", "action": "came in"}]}` — valid JSON, wrong contract.
+Two fixes: the system prompt now states the exact object, and `safe_json()` normalises to the three keys
+before anything reaches the UI, so a stray shape cannot write a wrong ledger row.
+
+**One key, three scopes.** Prisma, Evon and Timbre share a key but not a permission: the same key can
+transcribe happily and then answer `403 SCOPE_NOT_ALLOWED` on the LLM. Each chain names the provider that
+refused and falls through — a missing LLM scope costs the parse model, not the shopkeeper's update.
+
+**Prisma caps a clip at 30 seconds, and it fails on silence in its own way.** Both were handled before
+they could burn a call or a note: the WAV header is read first and anything longer goes straight to
+Whisper, and an empty transcript from every provider becomes a `422` instead of a saved row of blanks.
+
+**Three models, two error envelopes.** Gnani answers auth and rate-limit failures as
+`{"detail": {"error_code", …}}` and request failures as `{"success": false, "error": {…}}`, and
+`403 SCOPE_NOT_ALLOWED` looks exactly like a bad key in a log. One translator handles both shapes for all
+three models, so "wrong key" and "right key, missing scope" never get confused again.
+
+**Timbre has no Odia voice.** The read-back is spoken by a ten-language model and Odia is not one of
+them. Rather than fake it or drop the feature, the sentence is built from the shopkeeper's own item names
+in Latin script and spoken with the code-mixed Hindi voice — words survive, phonetics are Hindi. The
+limit is written down instead of hidden.
+
+**Language switching wiped work in progress.** The UI re-renders its strings on switch; the unsaved
+review state had to survive that re-render, which meant holding form state outside the DOM and restoring
+it after translation.
+
+**Deployment bit twice.** On the frontend, `api-base-url` and the CSP `connect-src` must change
+together — update one and every request dies with no visible error in the page. On Render, a static site
+whose publish directory resolves to an empty folder still says *"Your site is live"* and then answers
+`404` on every path, including assets. Both are now documented in the install steps.
+
+---
+
+## Known limits
+
+- **Odia is routed, not measured.** `or` → `indic-auto` on Prisma does transcribe it, but there is no
+  labelled Odia clip set on this machine yet, so no accuracy number is quoted.
+- **The read-back speaks Hindi, not Odia.** Timbre has no Odia voice; an Odia UI hears the summary in the
+  code-mixed Hindi voice. Item names in Odia script will be read with Hindi phonetics.
+- **No WER benchmark.** Deliberately none — that is exactly why the review gate exists.
+- **No server database.** The ledger is per-browser IndexedDB with JSON export/import; multi-device
+  needs accounts and Postgres.
+- **Rate limiting is in-process**, so it resets on redeploy and is per worker.
+- **The dashboard shows movement, not stock on hand.** There is no starting-inventory input, so an
+  on-hand figure would be invented.
+- **Status strings are English-only.** The static DOM translates; live status lines do not yet.
+
+---
+
+## License
+
+MIT — see [`LICENSE`](LICENSE). Copyright (c) 2026 Nalinikanta Pani.
+
+## Author
+
+**Backend lead — Nalinikanta Pani**
+BS in Applied AI & Data Science, IIT Jodhpur
+Backend pipeline, ASR chain, upload hardening, deployment.
+
+- GitHub — [@paninalinikanta352-collab](https://github.com/paninalinikanta352-collab)
+- Portfolio — [paninalinikanta352-collab.github.io/NaliniKanta-Portfolio](https://paninalinikanta352-collab.github.io/NaliniKanta-Portfolio/)
+- LinkedIn — [nalinikanta-pani](https://linkedin.com/in/nalinikanta-pani-b21753444)
+
+**Frontend lead — Om Kodilkar**
+Dashboard, review flow, i18n, design.
+
+- GitHub — [@omkodilkar](https://github.com/omkodilkar)
+
+---
+
+Built at **HackOdisha 6.0**. Audio never leaves the request; the ledger never leaves the shop.
