@@ -71,7 +71,7 @@ is deleted the moment it has been transcribed.
 
 - Every response names the provider that answered: `asr` and `parser` are response fields, and the
   read-back returns `X-TTS-Provider`.
-- The UI prints them as a chip — `Speech · Gnani Vachana · Parse · Gnani Evon · Voice · Gnani Timbre` —
+- The UI prints them as a chip — `Speech · Gnani Prisma · Parse · Gnani Evon · Voice · Gnani Timbre` —
   read from that response, not from a config file.
 
 **Built for a mid-range phone**
@@ -95,6 +95,10 @@ is deleted the moment it has been transcribed.
 | Production, live API | Dark theme |
 |---|---|
 | ![Production](docs/production.jpeg) | ![Dark theme](docs/dashboard-dark.jpeg) |
+
+| Spoken read-back | The same screen in हिंदी |
+|---|---|
+| ![Read-back](docs/readback.jpeg) | ![Read-back in Hindi](docs/readback-hindi.jpeg) |
 
 ---
 
