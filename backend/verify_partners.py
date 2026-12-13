@@ -24,7 +24,9 @@ sys.path.insert(0, str(HERE))
 # Fake keys before importing: providers reads the environment per call.
 os.environ["GNANI_API_KEY"] = "verify-gnani"
 os.environ["GROQ_API_KEY"] = "verify-groq"
+os.environ["GEMINI_API_KEY"] = "verify-gemini"
 os.environ.setdefault("ASR_PROVIDERS", "gnani,groq")
+os.environ.setdefault("PARSER_PROVIDERS", "gnani,gemini")
 
 import providers  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
@@ -34,11 +36,12 @@ PASSED = 0
 
 
 class Fake:
-    def __init__(self, status: int, body: dict) -> None:
+    def __init__(self, status: int, body: dict, content: bytes | None = None, headers: dict | None = None) -> None:
         self.status_code = status
         self._body = body
-        self.content = json.dumps(body).encode()
+        self.content = content if content is not None else json.dumps(body).encode()
         self.text = json.dumps(body)
+        self.headers = headers or {"content-type": "application/json"}
 
     def json(self):
         return self._body
@@ -200,12 +203,163 @@ os.environ["GROQ_API_KEY"] = "verify-groq"
 # 11. Health names the wired adapters.
 import app as appmod  # noqa: E402
 
+# ---------------------------------------------------------------- parser chain
+print("\nparser chain (Gnani Evon first, Gemini behind it)\n")
+
+EVON_JSON = '{"stock_in": [{"item": "chawal", "qty": 10, "unit": "kg"}], "sold": [], "unknown": []}'
+GEMINI_JSON = '{"stock_in": [{"item": "chawal", "qty": 9, "unit": "kg"}], "sold": [], "unknown": []}'
+
+
+def is_llm(url: str) -> bool:
+    return url.endswith("/v1/chat/completions")
+
+
+def is_gemini(url: str) -> bool:
+    return "generativelanguage" in url
+
+
+def evon_ok(text: str = EVON_JSON) -> Fake:
+    return Fake(200, {"choices": [{"message": {"role": "assistant", "content": text}}]})
+
+
+def gemini_ok(text: str = GEMINI_JSON) -> Fake:
+    return Fake(200, {"candidates": [{"content": {"parts": [{"text": text}]}}]})
+
+
+def parse_case(name: str, handler, expect_parser: str, expect_qty: int, expect_calls: int) -> None:
+    global PASSED
+    CALLS.clear()
+    providers.requests.post = fake_post(handler)
+    parsed, parser = appmod.parse_inventory("10 kilo chawal aaya")
+    got = parsed["stock_in"][0]["qty"] if parsed.get("stock_in") else None
+    ok = parser == expect_parser and got == expect_qty and len(CALLS) == expect_calls
+    print(f"  {'PASS' if ok else 'FAIL'}  {name:<26} -> {parser:<6} calls={len(CALLS)}")
+    if not ok:
+        raise SystemExit(
+            f"      got parser={parser!r} qty={got!r} calls={len(CALLS)}"
+        )
+    PASSED += 1
+
+
+def parser_both_ok(url, _kwargs):
+    return evon_ok() if is_llm(url) else gemini_ok()
+
+
+parse_case("evon ok", parser_both_ok, "gnani", 10, 1)
+body = CALLS[0][1]["json"]
+assert_unit("evon key header", CALLS[0][1]["headers"]["X-API-Key-ID"] == "verify-gnani")
+assert_unit("evon model", body["model"] == "evon-v3.5", body["model"])
+assert_unit("evon json mode", body["response_format"] == {"type": "json_object"})
+assert_unit("evon thinking off", body["reasoning_effort"] == "none", str(body["reasoning_effort"]))
+assert_unit(
+    "note is wrapped as data",
+    body["messages"][1]["content"].startswith("<<<") and body["messages"][0]["role"] == "system",
+)
+
+
+def evon_403(url, _kwargs):
+    if is_llm(url):
+        return Fake(403, {"detail": {"error_code": "SCOPE_NOT_ALLOWED", "message": "no llm"}})
+    return gemini_ok()
+
+
+parse_case("evon 403 -> gemini", evon_403, "gemini", 9, 2)
+
+
+def evon_429(url, _kwargs):
+    if is_llm(url):
+        return Fake(429, {"detail": {"error_code": "RATE_LIMITED", "message": "slow down"}})
+    return gemini_ok()
+
+
+parse_case("evon 429 -> gemini", evon_429, "gemini", 9, 2)
+
+
+def evon_prose(url, _kwargs):
+    if is_llm(url):
+        return evon_ok("Sure! Here is the inventory you asked for.")
+    return gemini_ok()
+
+
+parse_case("evon prose -> gemini", evon_prose, "gemini", 9, 2)
+
+
+def parse_down(_url, _kwargs):
+    return Fake(500, {"error": {"type": "INTERNAL", "message": "boom"}})
+
+
+providers.requests.post = fake_post(parse_down)
+try:
+    appmod.parse_inventory("10 kilo chawal aaya")
+except HTTPException as exc:
+    assert_unit(
+        "parsers down -> 503",
+        exc.status_code == 503 and "gnani" in exc.detail and "gemini" in exc.detail,
+        exc.detail[:70],
+    )
+else:
+    raise SystemExit("      both parsers down should raise 503")
+
+os.environ["GNANI_API_KEY"] = ""
+os.environ["GEMINI_API_KEY"] = ""
+try:
+    appmod.parse_inventory("10 kilo chawal aaya")
+except HTTPException as exc:
+    assert_unit("no parser keys -> 503", exc.status_code == 503, exc.detail[:70])
+else:
+    raise SystemExit("      no parser keys should raise 503")
+os.environ["GNANI_API_KEY"] = "verify-gnani"
+os.environ["GEMINI_API_KEY"] = "verify-gemini"
+
+# ------------------------------------------------------------------- TTS
+print("\ntext-to-speech (Gnani Timbre)\n")
+
+WAV_BYTES = b"RIFF" + b"\x00" * 64
+
+
+def tts_ok(url, _kwargs):
+    return Fake(200, {}, content=WAV_BYTES, headers={"content-type": "audio/wav"})
+
+
+CALLS.clear()
+providers.requests.post = fake_post(tts_ok)
+audio, media = providers.timbre_speak("5 kilo chawal aaya", "hi")
+assert_unit("timbre returns wav", audio == WAV_BYTES and media == "audio/wav", media)
+payload = CALLS[0][1]["json"]
+assert_unit("timbre model", payload["model"] == "timbre-v3.0", payload["model"])
+assert_unit("timbre voice", payload["voice"] == "Shivani", payload["voice"])
+assert_unit("hindi read-back -> hi-en", payload["language"] == "hi-en", payload["language"])
+assert_unit("timbre wav container", payload["audio_config"]["container"] == "wav")
+
+
+def tts_403(_url, _kwargs):
+    return Fake(403, {"detail": {"error_code": "SCOPE_NOT_ALLOWED", "message": "no tts"}})
+
+
+providers.requests.post = fake_post(tts_403)
+try:
+    providers.timbre_speak("5 kilo chawal aaya", "hi")
+except HTTPException as exc:
+    assert_unit("timbre 403 -> 502", exc.status_code == 502, exc.detail[:60])
+else:
+    raise SystemExit("      a refused TTS call should raise 502")
+
+os.environ["GNANI_API_KEY"] = ""
+try:
+    providers.timbre_speak("5 kilo chawal aaya", "hi")
+except HTTPException as exc:
+    assert_unit("no gnani key -> 503", exc.status_code == 503, exc.detail[:60])
+else:
+    raise SystemExit("      TTS without a key should raise 503")
+os.environ["GNANI_API_KEY"] = "verify-gnani"
+
 health = appmod.health()
 assert_unit(
     "health names providers",
     health["providers"]["asr"] == ["gnani", "groq"]
-    and health["providers"]["parser"] == ["gemini"],
+    and health["providers"]["parser"] == ["gnani", "gemini"]
+    and health["providers"]["tts"] == ["gnani"],
     json.dumps(health["providers"]),
 )
 
-print(f"\n{PASSED} checks passed — Gnani first, Groq behind it, Gemini parsing.")
+print(f"\n{PASSED} checks passed — Gnani first, the fallbacks behind it.")
