@@ -298,7 +298,7 @@ curl.exe -X POST -F "text=10 kilo chawal aaya, 4 kilo chawal bik gaya" http://12
 
 ```json
 {"stock_in":[{"item":"chawal","qty":10,"unit":"kg"}],"sold":[{"item":"chawal","qty":4}],
- "unknown":[],"parser":"gemini"}
+ "unknown":[],"parser":"gnani"}
 ```
 
 ```powershell
