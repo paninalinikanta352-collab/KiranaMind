@@ -67,6 +67,7 @@ const stockEditTag = document.querySelector("#stock-edit-tag");
 const reviewHint = document.querySelector("#review-hint");
 const resultActions = document.querySelector("#result-actions");
 const confirmResultButton = document.querySelector("#confirm-result");
+const speakButton = document.querySelector("#speak-result");
 const discardResultButton = document.querySelector("#discard-result");
 const resultStatusText = document.querySelector("#result-status-text");
 const parsedResultEl = document.querySelector("#parsed-result");
@@ -867,14 +868,16 @@ function scrollResultsIntoView() {
 }
 
 const ASR_LABELS = { gnani: "Gnani Vachana", groq: "Whisper (Groq)" };
-const PARSER_LABELS = { gemini: "Gemini" };
+const PARSER_LABELS = { gnani: "Gnani Evon", gemini: "Gemini" };
+const TTS_LABELS = { gnani: "Gnani Timbre" };
 
-// Which partner answered this request. The backend names it in `asr` / `parser`,
-// so the chip is evidence, not decoration.
+// Which partner answered this request. The backend names it in `asr` / `parser`
+// / the X-TTS-Provider header, so the chip is evidence, not decoration.
 function renderProviderChip(response) {
   const asr = ASR_LABELS[response?.asr] || "";
   const parser = PARSER_LABELS[response?.parser] || "";
-  if (!asr && !parser) {
+  const tts = TTS_LABELS[response?.tts] || "";
+  if (!asr && !parser && !tts) {
     providerChip.hidden = true;
     providerChip.textContent = "";
     return;
@@ -882,6 +885,7 @@ function renderProviderChip(response) {
   providerChip.textContent = [
     asr ? `Speech · ${asr}` : "",
     parser ? `Parse · ${parser}` : "",
+    tts ? `Voice · ${tts}` : "",
   ].filter(Boolean).join("   ·   ");
   providerChip.hidden = false;
 }
@@ -890,8 +894,13 @@ function renderProviderChip(response) {
 function renderFooterPartners(providers) {
   const asr = (providers?.asr || []).map((name) => ASR_LABELS[name]).filter(Boolean);
   const parser = (providers?.parser || []).map((name) => PARSER_LABELS[name]).filter(Boolean);
-  if (!asr.length && !parser.length) return;
-  footerPartners.textContent = `Speech-to-text: ${asr.join(" → ") || "—"} · Parsing: ${parser.join(" → ") || "—"}`;
+  const tts = (providers?.tts || []).map((name) => TTS_LABELS[name]).filter(Boolean);
+  if (!asr.length && !parser.length && !tts.length) return;
+  footerPartners.textContent = [
+    `Speech-to-text: ${asr.join(" → ") || "—"}`,
+    `Parsing: ${parser.join(" → ") || "—"}`,
+    tts.length ? `Voice: ${tts.join(" → ")}` : "",
+  ].filter(Boolean).join(" · ");
 }
 
 function showResult({ mode, transcript = "", parsed = {}, endpointLabel = "", editable = false, response = null }) {
@@ -1254,6 +1263,9 @@ async function checkConnection() {
     const health = await fetchHealth();
     if (!health) throw new Error("Backend is not ready");
     renderFooterPartners(health.providers);
+    // No speech-out provider means no Listen button. The button is evidence,
+    // so it only exists when the backend can actually speak.
+    if (speakButton) speakButton.hidden = !(health.providers?.tts || []).length;
     // Older backends answered {keys:{groq,gemini}}; current ones answer {ready}.
     const keysReady = typeof health.ready === "boolean"
       ? health.ready
@@ -1350,6 +1362,81 @@ function discardPendingIfConfirmed() {
   return true;
 }
 
+// ------------------------------------------------------------ spoken read-back
+
+let readbackAudio = null;
+let readbackUrl = null;
+
+// One sentence a shopkeeper can check with his ears while his hands are full.
+// Quantities first, item names as he said them.
+function readbackSentence(parsed) {
+  const measure = (entry) => {
+    const qty = Number(entry.qty);
+    const unit = entry.unit ? ` ${entry.unit}` : "";
+    return Number.isFinite(qty) && qty > 0 ? `${qty}${unit}` : "";
+  };
+  const parts = [];
+  (parsed.stock_in || []).forEach((entry) => {
+    if (entry.item) parts.push(`${measure(entry)} ${entry.item} came in`.trim());
+  });
+  (parsed.sold || []).forEach((entry) => {
+    if (entry.item) parts.push(`${measure(entry)} ${entry.item} sold`.trim());
+  });
+  const review = (parsed.unknown || []).length;
+  const spoken = parts.join(", ");
+  if (review) {
+    return `${spoken ? `${spoken}. ` : ""}${review} item needs review before saving.`;
+  }
+  return spoken ? `${spoken}.` : "";
+}
+
+// Text -> Gnani Timbre -> the speaker. Nothing is saved by listening.
+async function speakPendingResult() {
+  const { parsed, invalidField } = collectEditedParsed();
+  if (invalidField) {
+    invalidField.focus();
+    setStatus("Fix the highlighted row before the read-back.", "warning");
+    return;
+  }
+  const sentence = readbackSentence(parsed);
+  if (!sentence) {
+    setStatus("There is nothing to read back yet.", "warning");
+    return;
+  }
+
+  speakButton.disabled = true;
+  setStatus("Reading the update back…");
+  const formData = new FormData();
+  formData.append("text", sentence);
+  formData.append("lang", currentLang().code);
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/speak`, { method: "POST", body: formData });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.detail || `Speech failed (${response.status})`);
+    }
+    const blob = await response.blob();
+    const provider = response.headers.get("X-TTS-Provider");
+    if (readbackUrl) URL.revokeObjectURL(readbackUrl);
+    readbackUrl = URL.createObjectURL(blob);
+    readbackAudio = readbackAudio || new Audio();
+    readbackAudio.src = readbackUrl;
+    await readbackAudio.play().catch(() => null);
+    // The voice is part of the provenance line, next to speech and parse.
+    if (provider && pendingResult) {
+      pendingResult.response = { ...(pendingResult.response || {}), tts: provider };
+      renderProviderChip(pendingResult.response);
+    }
+    setStatus("Read back aloud. Nothing is saved yet.", "success");
+  } catch (error) {
+    setStatus(`Error: ${error.message}`, "error");
+    if (error instanceof TypeError) recheckConnectionSoon();
+  } finally {
+    speakButton.disabled = false;
+  }
+}
+
 fileInput.addEventListener("change", (event) => {
   if (!discardPendingIfConfirmed()) {
     event.target.value = "";
@@ -1383,6 +1470,9 @@ document.querySelector("#dashboard-cancel-recording")?.addEventListener("click",
 inventoryText.addEventListener("input", updateProcessButton);
 modeButtons.forEach((button) => button.addEventListener("click", () => setMode(button.dataset.mode)));
 confirmResultButton.addEventListener("click", confirmPendingResult);
+// Optional chaining: an older cached index.html without the button must not
+// take the rest of the listeners down with it.
+speakButton?.addEventListener("click", speakPendingResult);
 discardResultButton.addEventListener("click", () => {
   if (!pendingResult) return;
   const wasEditingSaved = pendingResult.isEditingSaved;

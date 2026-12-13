@@ -418,6 +418,24 @@
   opacity: 0.6;
   cursor: wait;
 }
+.speak-result {
+  min-height: 52px;
+  padding: 0 18px;
+  border: 1px solid #cfe2d5;
+  border-radius: 12px;
+  background: #f7fbf7;
+  color: #28784b;
+  font: 700 15px var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.speak-result:hover:not(:disabled) {
+  background: #eef7ef;
+}
+.speak-result:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
 .record-actions {
   display: flex;
   flex-wrap: wrap;
