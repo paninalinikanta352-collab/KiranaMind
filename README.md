@@ -238,25 +238,28 @@ python verify_partners.py
 
 `backend/.env` (never committed — `.env` is gitignored, `.env.example` holds placeholders):
 
+**One variable is required.** Everything below it has a working default in code, so an empty
+`.env` with a single `GNANI_API_KEY` runs the whole product.
+
 | variable | required | default | purpose |
 |---|---|---|---|
-| `GNANI_API_KEY` | **yes** | — | one key for all three Gnani models: Prisma (ASR), Evon (parse), Timbre (speech out). Each model needs its scope enabled on the key |
-| `GEMINI_API_KEY` | recommended | — | the parse fallback, and the only parser when no Gnani key is set |
-| `GROQ_API_KEY` | recommended | — | Whisper large-v3, the fallback ASR |
-| `GEMINI_MODEL` | no | `gemini-3.5-flash` | primary Gemini model |
-| `GEMINI_FALLBACK_MODELS` | no | `gemini-3.6-flash,gemini-3.5-flash,gemini-flash-latest` | ladder tried in order |
-| `GEMINI_ATTEMPTS` | no | `3` | retries per model |
-| `GEMINI_TIMEOUT` | no | `30` | seconds per attempt |
-| `GNANI_MODEL` | no | `prisma-v3.0` | only version with `indic-auto` + `codemix` |
-| `GNANI_LLM_MODEL` | no | `evon-v3.5` | the only Evon model |
-| `GNANI_LLM_MAX_TOKENS` | no | `1200` | reply cap for the parse, thinking off |
-| `GNANI_TTS_MODEL` | no | `timbre-v3.0` | the only Timbre version with 34 voices |
-| `GNANI_TTS_VOICE` | no | `Shivani` | speaks all ten Timbre languages |
-| `GROQ_TRANSCRIBE_MODEL` | no | `whisper-large-v3` | Whisper model |
-| `ASR_PROVIDERS` | no | `gnani,groq` | chain order; drop a name to skip it |
-| `PARSER_PROVIDERS` | no | `gnani,gemini` | chain order; drop a name to skip it |
-| `ALLOWED_ORIGINS` | no | `*` | CORS allowlist — set your frontend origin in production |
-| `RATE_LIMIT_PER_MIN` | no | `12` | POST requests per client per minute |
+| `GNANI_API_KEY` | **yes** | — | one key for all three Gnani models: Prisma (ASR), Evon (parse), Timbre (speech out). Each model needs its scope enabled on the key, or that call answers `403 SCOPE_NOT_ALLOWED` |
+| `GEMINI_API_KEY` | optional | — | the parse fallback; without it Evon stands alone |
+| `GROQ_API_KEY` | optional | — | Whisper large-v3, the fallback ASR; without it Prisma stands alone |
+| `GEMINI_MODEL` | optional | `gemini-3.5-flash` | primary Gemini model |
+| `GEMINI_FALLBACK_MODELS` | optional | `gemini-3.6-flash,gemini-3.5-flash,gemini-flash-latest` | ladder tried in order |
+| `GEMINI_ATTEMPTS` | optional | `3` | retries per model |
+| `GEMINI_TIMEOUT` | optional | `30` | seconds per attempt |
+| `GNANI_MODEL` | optional | `prisma-v3.0` | the API accepts `prisma-v2.5`, `prisma-v3.0` |
+| `GNANI_LLM_MODEL` | optional | `evon-v3.5` | the API accepts `evon-v3.5` only |
+| `GNANI_LLM_MAX_TOKENS` | optional | `1200` | reply cap for the parse, thinking off |
+| `GNANI_TTS_MODEL` | optional | `timbre-v3.0` | the API accepts `timbre-v2.5`, `timbre-v3.0` |
+| `GNANI_TTS_VOICE` | optional | `Shivani` | speaks all ten Timbre languages |
+| `GROQ_TRANSCRIBE_MODEL` | optional | `whisper-large-v3` | Whisper model |
+| `ASR_PROVIDERS` | optional | `gnani,groq` | chain order; drop a name to skip it |
+| `PARSER_PROVIDERS` | optional | `gnani,gemini` | chain order; drop a name to skip it |
+| `ALLOWED_ORIGINS` | optional | `*` | CORS allowlist — set your frontend origin in production |
+| `RATE_LIMIT_PER_MIN` | optional | `12` | POST requests per client per minute |
 
 With no keys the app still boots honestly: `/api/health` answers `ready: false`, the startup log names
 what is missing, the transcript route returns `503`, and the Listen button is hidden — there is no

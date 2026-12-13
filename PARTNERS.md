@@ -30,7 +30,9 @@ the ledger until he taps confirm.
 
 ## Get the key (two minutes)
 
-The slot is already in `backend/.env`; paste and restart.
+The slot is already in `backend/.env`; paste and restart. It is the only variable the
+app requires — the other sixteen in `.env.example` have working defaults in code, and
+the two fallback keys are optional.
 
 1. <https://app.gnani.ai/voice/> → sign up. New accounts get **5,000 free credits** (1 credit = ₹1).
 2. API keys → create a key, and **enable the Speech-to-Text, LLM and TTS scopes** on it.
@@ -39,6 +41,15 @@ The slot is already in `backend/.env`; paste and restart.
 3. Paste into `backend/.env`: `GNANI_API_KEY=…`
 4. If self-serve signup is closed, email **speechstack@gnani.ai** with name, company and
    use case — credentials are typically provisioned in one business day.
+
+The model ids below are the ones the API validates. A wrong id answers `400`/`404` with
+the supported list, which is how these were confirmed:
+
+```
+Prisma  supported: prisma-v2.5, prisma-v3.0
+Evon    supported: evon-v3.5
+Timbre  supported: timbre-v2.5, timbre-v3.0
+```
 
 ## What a judge can run in one command
 

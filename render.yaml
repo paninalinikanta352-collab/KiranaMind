@@ -21,10 +21,14 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.6"
-      # Set these in the Render dashboard; sync:false keeps them out of the repo.
-      - key: GEMINI_API_KEY
-        sync: false
+      # GNANI_API_KEY is the only variable the app needs. Prisma, Evon and Timbre
+      # all read it, so one key runs the whole pipeline.
       - key: GNANI_API_KEY
+        sync: false
+      # Optional: set these two for the fallbacks. Leave them empty and the Gnani
+      # path still works - the matching fallback just stops being offered.
+      # sync:false keeps the value out of the repo.
+      - key: GEMINI_API_KEY
         sync: false
       - key: GROQ_API_KEY
         sync: false
