@@ -226,6 +226,14 @@ __marimo__/
 .env
 uploads/
 
-# demo video pipeline output (renders, captures, narration clips)
+# Demo video pipeline: renders, captures, narration clips. The demo is a Devfolio
+# upload, not a source artifact - 26 MB of footage has no business in the repo.
 video/
+brand/
+*.mp4
+*.mov
+*.webm
+
+# Scratch pages used while capturing screenshots (frontend/__frame.html and friends)
+frontend/__*.html
 
